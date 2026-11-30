@@ -1,3 +1,6 @@
+import { CONSENT_VERSION } from '../../supabase/functions/_shared/biometric-consent';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Checkbox } from '@/components/ui/checkbox';
 import CpfDialog from "@/components/CpfDialog";
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { Camera, Upload, Loader2, AlertCircle, ImageIcon, Sparkles, UserRound, Calendar as CalendarIcon } from 'lucide-react';
@@ -64,6 +67,50 @@ export const FaceSearchSection = () => {
   const isMobileBreakpoint = useIsMobile();
   const isMobileDevice = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
   const isMobile = isMobileBreakpoint || isMobileDevice;
+
+  const [consentOpen, setConsentOpen] = useState(false);
+  const [consentAccepted, setConsentAccepted] = useState(false);
+  const [consentChecked, setConsentChecked] = useState(false);
+  const [consentSaving, setConsentSaving] = useState(false);
+  const [inputKind, setInputKind] = useState<'camera' | 'gallery' | null>(null);
+  // Carrega o consentimento vigente para não pedir de novo (nem gravar linhas duplicadas) a cada sessão.
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+      const { data } = await supabase.from('biometric_consents').select('id')
+        .eq('user_id', user.id).eq('consent_version', CONSENT_VERSION).is('revoked_at', null).limit(1);
+      if (active && data && data.length > 0) setConsentAccepted(true);
+    })();
+    return () => { active = false; };
+  }, []);
+  const requestInput = (kind: 'camera' | 'gallery') => {
+    if (consentAccepted) {
+      (kind === 'camera' ? cameraInputRef : galleryInputRef).current?.click();
+      return;
+    }
+    setInputKind(kind);
+    setConsentChecked(false);
+    setConsentOpen(true);
+  };
+  const acceptConsent = async () => {
+    setConsentSaving(true);
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) throw new Error('Entre na sua conta para continuar.');
+      const { error } = await supabase.from('biometric_consents').insert({ user_id: user.id, consent_version: CONSENT_VERSION, user_agent: navigator.userAgent });
+      if (error) throw error;
+      setConsentAccepted(true);
+      setConsentOpen(false);
+      // A abertura após a gravação pode ser bloqueada em alguns navegadores móveis.
+      if (inputKind === 'camera') cameraInputRef.current?.click();
+      if (inputKind === 'gallery') galleryInputRef.current?.click();
+      setInputKind(null);
+    } catch {
+      toast.error('Não foi possível registrar o consentimento. Entre na sua conta e tente novamente.');
+    } finally { setConsentSaving(false); }
+  };
 
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const galleryInputRef = useRef<HTMLInputElement>(null);
@@ -267,6 +314,8 @@ export const FaceSearchSection = () => {
       const result = await response.json();
 
       if (!response.ok) {
+        if (result.error === 'consent_required') { setConsentAccepted(false); setInputKind(null); setConsentChecked(false); setConsentOpen(true); throw new Error('Confirme seu consentimento para continuar.'); }
+        if (response.status === 429) throw new Error('Você atingiu o limite de buscas. Aguarde e tente novamente.');
         throw new Error(result.error || result.message || "Erro ao buscar fotos");
       }
 
@@ -287,6 +336,20 @@ export const FaceSearchSection = () => {
 
   return (
     <div className="mt-12 bg-card border border-border rounded-2xl p-6 md:p-8 card-shadow">
+      {/* RASCUNHO PARA REVISÃO JURÍDICA: texto legal e contato do encarregado. */}
+      <Dialog open={consentOpen} onOpenChange={setConsentOpen}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Consentimento para reconhecimento facial</DialogTitle></DialogHeader>
+          <div className="space-y-3 text-sm text-muted-foreground">
+            <p>Para encontrar suas fotos em eventos, precisamos do seu consentimento específico para tratar dados biométricos, conforme o artigo 11 da LGPD.</p>
+            <p>Sua selfie é processada em memória e não é armazenada. O resultado, com as fotos encontradas, fica salvo na sua conta. Rostos de outras pessoas nas fotos dos eventos também são processados para a busca.</p>
+            <p>Você pode revogar o consentimento e apagar seu histórico a qualquer momento no perfil. Contato do encarregado: contato@3buk.com.</p>
+            <p>É proibido enviar selfies de terceiros. Menores de 18 anos precisam de autorização do responsável.</p>
+            <label className="flex items-start gap-2 text-foreground"><Checkbox checked={consentChecked} onCheckedChange={(value) => setConsentChecked(value === true)} /><span>Li e concordo com o tratamento dos meus dados biométricos para esta finalidade.</span></label>
+          </div>
+          <div className="flex flex-wrap justify-end gap-2"><Button variant="outline" onClick={() => setConsentOpen(false)}>Agora não</Button><Button disabled={!consentChecked || consentSaving} onClick={() => void acceptConsent()}>Concordo e continuar</Button></div>
+        </DialogContent>
+      </Dialog>
       <div className="text-center mb-8">
         <h2 className="font-bold italic text-2xl text-foreground mb-2">Busca por Reconhecimento Facial</h2>
         <p className="text-muted-foreground">Preencha os dados do evento e envie uma selfie para encontrarmos suas fotos.</p>
@@ -403,7 +466,7 @@ export const FaceSearchSection = () => {
                 {isMobile && (
                   <button
                     type="button"
-                    onClick={() => cameraInputRef.current?.click()}
+                    onClick={() => requestInput('camera')}
                     className="flex-1 flex items-center justify-center gap-2 bg-primary text-primary-foreground py-2 px-4 rounded-lg font-bold hover:opacity-90 transition-opacity"
                   >
                     <Camera size={18} />
@@ -412,7 +475,7 @@ export const FaceSearchSection = () => {
                 )}
                 <button
                   type="button"
-                  onClick={() => galleryInputRef.current?.click()}
+                  onClick={() => requestInput('gallery')}
                   className="flex-1 flex items-center justify-center gap-2 bg-secondary text-secondary-foreground py-2 px-4 rounded-lg font-bold hover:opacity-90 transition-opacity"
                 >
                   <ImageIcon size={18} />
@@ -432,7 +495,7 @@ export const FaceSearchSection = () => {
                 {isMobile && (
                   <button
                     type="button"
-                    onClick={() => cameraInputRef.current?.click()}
+                    onClick={() => requestInput('camera')}
                     className="flex-1 flex items-center justify-center gap-2 bg-primary text-primary-foreground py-2 px-4 rounded-lg font-bold hover:opacity-90 transition-opacity"
                   >
                     <Camera size={18} />
@@ -441,7 +504,7 @@ export const FaceSearchSection = () => {
                 )}
                 <button
                   type="button"
-                  onClick={() => galleryInputRef.current?.click()}
+                  onClick={() => requestInput('gallery')}
                   className="flex-1 flex items-center justify-center gap-2 bg-secondary text-secondary-foreground py-2 px-4 rounded-lg font-bold hover:opacity-90 transition-opacity"
                 >
                   <ImageIcon size={18} />

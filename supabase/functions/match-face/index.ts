@@ -1,7 +1,10 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
 
+import { CONSENT_VERSION } from "../_shared/biometric-consent.ts";
+
 const corsHeaders = {
+  "Cache-Control": "no-store",
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
@@ -39,6 +42,19 @@ serve(async (req) => {
       });
     }
 
+    const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey);
+    const { data: consent, error: consentError } = await supabaseAdmin.from("biometric_consents")
+      .select("id").eq("user_id", user.id).eq("consent_version", CONSENT_VERSION).is("revoked_at", null).limit(1).maybeSingle();
+    if (consentError) throw new Error("Failed to verify consent");
+    if (!consent) return new Response(JSON.stringify({ error: "consent_required" }), {
+      status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+    const { data: limit, error: limitError } = await supabaseAdmin.rpc("check_and_log_face_search", { p_user: user.id });
+    if (limitError || !limit || typeof limit.ok !== "boolean") throw new Error("Failed to verify search limit");
+    if (!limit.ok) return new Response(JSON.stringify({ error: "rate_limited", retry_after: limit.retry_after }), {
+      status: 429, headers: { ...corsHeaders, "Content-Type": "application/json", "Retry-After": String(limit.retry_after) },
+    });
+
     // 2. Extraer multipart/form-data
     const formData = await req.formData();
     const file = formData.get("file");
@@ -71,8 +87,7 @@ serve(async (req) => {
     });
 
     if (!railwayRes.ok) {
-      const errorText = await railwayRes.text();
-      console.error("Railway error response:", railwayRes.status, errorText);
+      console.error("Railway error status:", railwayRes.status);
       return new Response(JSON.stringify({ error: `Face recognition service failed: ${railwayRes.status}` }), {
         status: 502,
         headers: { ...corsHeaders, "Content-Type": "application/json" }
@@ -87,7 +102,6 @@ serve(async (req) => {
     // 4 & 5. Llamar al RPC usando Service Role para bypassear RLS y buscar similitudes
     const threshold = parseFloat(Deno.env.get("SIMILARITY_THRESHOLD") ?? "0.55");
     
-    const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey);
     const { data: matches, error: matchError } = await supabaseAdmin.rpc("match_event_photos", {
       query_embedding: `[${embedding.join(',')}]`, // pgvector string format
       match_threshold: threshold,
@@ -100,17 +114,18 @@ serve(async (req) => {
     });
 
     if (matchError) {
-      console.error("RPC Error:", matchError);
+      console.error("Matching RPC failed");
       throw new Error("Failed to match event photos in database");
     }
 
-    if (matches?.length) {
-      const { error: saveError } = await supabaseAdmin.from("photo_face_matches").upsert(
-        matches.map((match) => ({ user_id: user.id, photo_id: match.id, similarity: match.similarity, matched_at: new Date().toISOString() })),
-        { onConflict: "user_id,photo_id" },
-      );
-      if (saveError) throw new Error("Failed to save recognized photos");
-    }
+    const { data: saved, error: saveError } = await supabaseAdmin.rpc("save_face_search_matches", {
+      p_user: user.id, p_version: CONSENT_VERSION,
+      p_matches: (matches || []).map((match) => ({ id: match.id, similarity: match.similarity })),
+    });
+    if (saveError) throw new Error("Failed to save recognized photos");
+    if (!saved) return new Response(JSON.stringify({ error: "consent_required" }), {
+      status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
 
     let enrichedMatches = matches || [];
     if (enrichedMatches.length > 0) {
@@ -168,7 +183,7 @@ serve(async (req) => {
     });
 
   } catch (error) {
-    console.error("Function error:", error);
+    console.error("Face search failed");
     return new Response(JSON.stringify({ error: error instanceof Error ? error.message : "Internal server error" }), {
       status: 500,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
