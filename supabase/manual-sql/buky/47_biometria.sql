@@ -121,6 +121,8 @@ COMMIT;
 -- DROP FUNCTION IF EXISTS public.admin_remove_event_photo_face(uuid,text), public.delete_my_face_history(), public.check_and_log_face_search(uuid), public.save_face_search_matches(uuid,text,jsonb);
 -- DROP TABLE IF EXISTS public.face_removal_requests, public.face_search_log, public.biometric_consents;
 -- DELETE FROM public.app_settings WHERE key IN ('face_search_max_per_hour','face_search_max_per_day');
--- GRANT SELECT ON public.event_photos TO anon, authenticated;
--- Restaurar os GRANTs de match_event_photos conforme snapshot prévio dos privilégios.
+-- Estado anterior em produção (30/11/2026): anon e authenticated tinham GRANT SELECT só por coluna (todas exceto embedding), nunca na tabela inteira.
+-- NÃO restaurar com GRANT SELECT na tabela: exporia embedding. Basta manter os grants por coluna que este script já cria.
+-- match_event_photos: restaurar EXECUTE a PUBLIC, anon, authenticated e service_role (snapshot prévio: {=X, postgres=X, anon=X, authenticated=X, service_role=X}).
+-- GRANT EXECUTE ON FUNCTION public.match_event_photos(vector,double precision,integer,uuid,uuid,date,uuid,text) TO PUBLIC, anon, authenticated, service_role;
 -- COMMIT;
