@@ -1,3 +1,5 @@
+import { supabase } from '@/lib/supabase';
+import { CONSENT_VERSION } from '../../supabase/functions/_shared/biometric-consent';
 import CpfProfile from "@/components/CpfProfile";
 import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -27,6 +29,8 @@ const UserProfile = () => {
   const [wonCount, setWonCount] = useState(0);
   const [photos, setPhotos] = useState<string[]>([]);
   const [athleteNumber, setAthleteNumber] = useState<number | null>(null);
+  const [faceConsent, setFaceConsent] = useState<boolean | null>(null);
+  const [faceBusy, setFaceBusy] = useState(false);
   const [activeTab, setActiveTab] = useState<ProfileTab>('esportivo');
 
   useEffect(() => {
@@ -74,6 +78,23 @@ const UserProfile = () => {
     }
   }, [user]);
 
+  useEffect(() => {
+    if (!user?.id) return;
+    let active = true;
+    supabase.from('biometric_consents').select('id').eq('user_id', user.id).eq('consent_version', CONSENT_VERSION).is('revoked_at', null).limit(1)
+      .then(({ data, error }) => { if (active) setFaceConsent(error ? null : !!data?.length); });
+    return () => { active = false; };
+  }, [user?.id]);
+
+  const clearFaceHistory = async () => {
+    if (!window.confirm('Revogar o consentimento e apagar todo o histórico de reconhecimento facial?')) return;
+    setFaceBusy(true);
+    const { error } = await supabase.rpc('delete_my_face_history');
+    setFaceBusy(false);
+    if (error) toast.error('Não foi possível apagar o histórico. Tente novamente.');
+    else { setFaceConsent(false); toast.success('Consentimento revogado e histórico apagado.'); }
+  };
+
   if (!user) return null;
 
   const handleSave = async () => {
@@ -117,6 +138,13 @@ const UserProfile = () => {
   return (
     <div className="px-4 md:px-8 py-4 max-w-2xl mx-auto">
       <CpfProfile />
+      {SHOW_FACE_SEARCH && <section className="bg-card rounded-2xl card-shadow p-5 mb-6 space-y-3">
+        <h2 className="font-bold text-lg">Privacidade</h2>
+        <h3 className="font-semibold">Reconhecimento facial</h3>
+        <p className="text-sm text-muted-foreground">Consentimento: {faceConsent === null ? 'não foi possível verificar' : faceConsent ? 'ativo' : 'não ativo'}.</p>
+        <p className="text-sm text-muted-foreground">Ambas as ações revogam o consentimento e apagam o histórico de reconhecimento.</p>
+        <div className="flex flex-wrap gap-2"><button className="rounded-lg border px-3 py-2 text-sm" disabled={faceBusy} onClick={() => void clearFaceHistory()}>Revogar consentimento</button><button className="rounded-lg border px-3 py-2 text-sm" disabled={faceBusy} onClick={() => void clearFaceHistory()}>Apagar meu histórico de reconhecimento</button></div>
+      </section>}
       {athleteNumber !== null && (
         <div className="mb-4 text-center">
           <span className="inline-flex rounded-full bg-primary/15 px-4 py-1.5 text-sm font-bold text-primary">

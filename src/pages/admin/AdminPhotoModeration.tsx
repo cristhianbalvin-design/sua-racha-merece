@@ -1,3 +1,4 @@
+import { supabase } from '@/lib/supabase';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -132,6 +133,15 @@ const AdminPhotoModerationPage = () => {
     } finally {
       setActing(null);
     }
+  };
+
+  const removeFace = async (photo: ModerationPhoto) => {
+    const reason = window.prompt('Informe o motivo da remoção do reconhecimento:');
+    if (!reason?.trim()) { if (reason !== null) toast.error('Informe o motivo.'); return; }
+    if (!(await confirm({ description: 'Remover este rosto do reconhecimento e retirar a foto da busca?', confirmLabel: 'Remover rosto', destructive: true }))) return;
+    const { error } = await supabase.rpc('admin_remove_event_photo_face', { p_photo: photo.id, p_reason: reason.trim() });
+    if (error) toast.error('Não foi possível remover o rosto.');
+    else { toast.success('Rosto removido do reconhecimento.'); setPreview(null); await load(); }
   };
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -291,6 +301,7 @@ const AdminPhotoModerationPage = () => {
                   {preview.region_id && regions[preview.region_id] ? ` · ${regions[preview.region_id]}` : ''} · Enviada {formatDateTime(preview.created_at)}
                 </DialogDescription>
               </DialogHeader>
+              <button type="button" className="rounded-lg border px-3 py-2 text-sm" onClick={() => void removeFace(preview)}>Remover rosto do reconhecimento</button>
               <img src={preview.image_url} alt="" className="w-full max-h-[70vh] object-contain bg-muted rounded-md" />
               <div className="flex items-center justify-between gap-3">
                 <PhotoStatusBadge status={preview.status} />

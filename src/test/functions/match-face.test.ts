@@ -29,6 +29,9 @@ const mockSupabaseClient = {
   eq: vi.fn(() => mockSupabaseClient),
   in: vi.fn(() => mockSupabaseClient),
   single: vi.fn(),
+  is: vi.fn(() => mockSupabaseClient),
+  limit: vi.fn(() => mockSupabaseClient),
+  maybeSingle: vi.fn(),
   insert: vi.fn(() => mockSupabaseClient),
   upsert: vi.fn().mockResolvedValue({ error: null }),
   storage: {
@@ -47,6 +50,7 @@ let code = fs.readFileSync(filePath, 'utf-8');
 
 // Strip out imports
 code = code.replace(/import .*;/g, '');
+code = `const CONSENT_VERSION = '2026-11-30';\n` + code;
 
 // Capture the handler passed to `serve`
 let handler: (req: Request) => Promise<Response>;
@@ -60,7 +64,8 @@ describe('match-face Edge Function', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockSupabaseClient.auth.getUser.mockResolvedValue({ data: { user: { id: '123' } }, error: null });
-    mockSupabaseClient.rpc.mockResolvedValue({ data: [{ id: 'photo1', similarity: 0.8 }], error: null });
+    mockSupabaseClient.maybeSingle.mockResolvedValue({ data: { id: 'consent' }, error: null });
+    mockSupabaseClient.rpc.mockImplementation((name) => Promise.resolve(name === 'check_and_log_face_search' ? { data: { ok: true }, error: null } : name === 'save_face_search_matches' ? { data: true, error: null } : { data: [{ id: 'photo1', similarity: 0.8 }], error: null }));
     mockFetch.mockResolvedValue({
       ok: true,
       json: async () => ({ embedding: [0.1, 0.2, 0.3] })
@@ -73,6 +78,23 @@ describe('match-face Edge Function', () => {
     expect(res.status).toBe(401);
     const json = await res.json();
     expect(json.error).toBe('Missing Authorization header');
+  });
+
+  it('requires current consent before contacting Railway', async () => {
+    mockSupabaseClient.maybeSingle.mockResolvedValue({ data: null, error: null });
+    const res = await handler(new Request('http://localhost', { method: 'POST', headers: { Authorization: 'Bearer token' } }));
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: 'consent_required' });
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it('blocks rate limited requests before contacting Railway', async () => {
+    mockSupabaseClient.rpc.mockResolvedValue({ data: { ok: false, retry_after: 60 }, error: null });
+    const res = await handler(new Request('http://localhost', { method: 'POST', headers: { Authorization: 'Bearer token' } }));
+    expect(res.status).toBe(429);
+    expect(await res.json()).toEqual({ error: 'rate_limited', retry_after: 60 });
+    expect(mockFetch).not.toHaveBeenCalled();
   });
 
   it('arms fetch to Railway with correct headers', async () => {
@@ -116,10 +138,9 @@ describe('match-face Edge Function', () => {
       filter_city: null,
     });
 
-    expect(mockSupabaseClient.upsert).toHaveBeenCalledWith(
-      [expect.objectContaining({ user_id: '123', photo_id: 'photo1', similarity: 0.8 })],
-      { onConflict: 'user_id,photo_id' },
-    );
+    expect(mockSupabaseClient.rpc).toHaveBeenCalledWith('save_face_search_matches', {
+      p_user: '123', p_version: '2026-11-30', p_matches: [{ id: 'photo1', similarity: 0.8 }],
+    });
     // El embedding no se persiste.
     // Ensure insert was NEVER called
     expect(mockSupabaseClient.insert).not.toHaveBeenCalled();

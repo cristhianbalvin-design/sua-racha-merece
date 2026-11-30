@@ -13,6 +13,10 @@ on:
         description: "Aplicar los pasos SQL de Buky (15–17 y 19 en adelante)"
         type: boolean
         default: true
+      sql_biometria:
+        description: "Aplicar solo el paso SQL 47 (biometría: consentimiento, límite de buscas, retirada de rostros)"
+        type: boolean
+        default: false
       datos_prueba:
         description: "Cargar los datos de prueba de Niterói ([TESTE])"
         type: boolean
@@ -83,6 +87,25 @@ jobs:
             psql "$DB" -q -v ON_ERROR_STOP=1 -f "$f" >/dev/null
             echo "::notice title=SQL aplicado::$(basename "$f") · sha256 $(sha256sum "$f" | cut -c1-12)"
           done
+
+      - name: Aplicar paso SQL 47 (biometría)
+        if: inputs.sql_biometria
+        env:
+          DB: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -e
+          f=supabase/manual-sql/buky/47_biometria.sql
+          psql "$DB" -q -v ON_ERROR_STOP=1 -f "$f" >/dev/null
+          echo "::notice title=SQL aplicado::$(basename "$f") · sha256 $(sha256sum "$f" | cut -c1-12)"
+          psql "$DB" -At -F ' · ' -c "
+            SELECT 'embedding anon=' || has_column_privilege('anon','public.event_photos','embedding','SELECT'),
+                   'embedding authenticated=' || has_column_privilege('authenticated','public.event_photos','embedding','SELECT'),
+                   'image_url anon=' || has_column_privilege('anon','public.event_photos','image_url','SELECT'),
+                   'tablas=' || (SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name IN ('biometric_consents','face_search_log','face_removal_requests')),
+                   'funciones=' || (SELECT count(*) FROM pg_proc WHERE pronamespace='public'::regnamespace AND proname IN ('check_and_log_face_search','delete_my_face_history','save_face_search_matches','admin_remove_event_photo_face')),
+                   'match_event_photos authenticated=' || (SELECT bool_or(has_function_privilege('authenticated', oid, 'EXECUTE')) FROM pg_proc WHERE pronamespace='public'::regnamespace AND proname='match_event_photos'),
+                   'match_event_photos service_role=' || (SELECT bool_or(has_function_privilege('service_role', oid, 'EXECUTE')) FROM pg_proc WHERE pronamespace='public'::regnamespace AND proname='match_event_photos')" \
+            | sed 's/^/::notice title=Verificación SQL 47::/'
 
       - name: Normalizar ciudades de usuarios (paso 18)
         if: inputs.ciudades
