@@ -16,11 +16,11 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: Compilar web
         env:
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          # Proyecto Supabase de producción; la clave anónima es pública por diseño (como en app-android.yml).
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || 'https://ljizlialjsonmmvppoqh.supabase.co' }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxqaXpsaWFsanNvbm1tdnBwb3FoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQzODI1OTcsImV4cCI6MjA4OTk1ODU5N30.1WAPo_YSHlseQj5j7z6GkyyQ0-oeTeSZIf6sR9Ox1iw' }}
           VITE_SHOW_FACE_SEARCH: ${{ vars.VITE_SHOW_FACE_SEARCH || 'true' }}
         run: |
-          test -n "$VITE_SUPABASE_URL" && test -n "$VITE_SUPABASE_ANON_KEY" || { echo '::error::Configure VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY'; exit 1; }
           npm run build
       - run: npx cap sync android
       - uses: actions/setup-java@v5
