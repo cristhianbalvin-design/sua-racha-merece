@@ -471,6 +471,26 @@ export const pt = {
       "Aguardando a decisão da 3buk (não atingiu o mínimo de participantes)",
   },
 
+  consentimentoFacial: {
+    titulo: "Consentimento para reconhecimento facial",
+    explicacao: "Para encontrar suas fotos em eventos, precisamos do seu consentimento específico para tratar dados biométricos, conforme o artigo 11 da LGPD.",
+    processamento: "Sua selfie é processada em memória e não é armazenada. O resultado, com as fotos encontradas, fica salvo na sua conta. Rostos de outras pessoas nas fotos dos eventos também são processados para a busca.",
+    revogacao: "Você pode revogar o consentimento e apagar seu histórico a qualquer momento no perfil. Contato do encarregado: contato@3buk.com.",
+    restricoes: "É proibido enviar selfies de terceiros. Menores de 18 anos precisam de autorização do responsável.",
+    aceite: "Li e concordo com o tratamento dos meus dados biométricos para esta finalidade.",
+    cancelar: "Agora não",
+    continuar: "Concordo e continuar",
+    erroSalvar: "Não foi possível registrar o consentimento. Entre na sua conta e tente novamente.",
+    limite: (minutos: number) => `Você atingiu o limite de buscas. Tente novamente em ${minutos} ${minutos === 1 ? "minuto" : "minutos"}.`,
+    limiteSemPrazo: "Você atingiu o limite de buscas. Aguarde e tente novamente.",
+    perfil: "Reconhecimento facial",
+    botaoRevogar: "Revogar consentimento e apagar meu histórico",
+    fotosPublicadas: "Para retirar fotos de eventos já publicadas, escreva para contato@3buk.com.",
+    confirmar: "Revogar seu consentimento e apagar seu histórico de buscas faciais?",
+    sucesso: "Consentimento revogado e histórico de buscas faciais apagado.",
+    erroRevogar: "Não foi possível revogar o consentimento e apagar o histórico. Tente novamente.",
+  },
+
   fotos: {
     titulo: "Fotos",
     sub: "Encontre-se no evento com uma selfie.",
