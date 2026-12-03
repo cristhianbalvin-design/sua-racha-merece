@@ -1,5 +1,5 @@
 import { MyPlanBadge } from "@/components/PlanBadge";
-import { PAYMENTS_ENABLED } from "@/config/features";
+import { PAYMENTS_ENABLED, SHOW_FACE_SEARCH } from "@/config/features";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ChevronRight, Footprints, LogOut, Pencil, Route, SlidersHorizontal } from "lucide-react";
@@ -16,12 +16,27 @@ import ShareButton from "../share/ShareButton";
 import type { SessionHistoryItem } from "../lib/api";
 import { useBukyProfile, useCity, useMySessions, useSummary } from "../lib/hooks";
 import { useShopEnabled } from "../components/loja/shared";
+import { revokeFaceConsentAndHistory } from "../lib/fotos";
 import { appendUniquePage } from "../lib/listPage";
 
 /** Perfil (mockup 5): datos, 4 indicadores e historial de entrenamientos. */
 export default function Perfil() {
   const shop = useShopEnabled();
   const queryClient = useQueryClient();
+  const [faceOpen, setFaceOpen] = useState(false);
+  const [faceSaving, setFaceSaving] = useState(false);
+  const revogarFace = async () => {
+    setFaceSaving(true);
+    try {
+      await revokeFaceConsentAndHistory();
+      setFaceOpen(false);
+      toast.success(pt.consentimentoFacial.sucesso);
+    } catch {
+      toast.error(pt.consentimentoFacial.erroRevogar);
+    } finally {
+      setFaceSaving(false);
+    }
+  };
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [confirmation, setConfirmation] = useState("");
   const [deleting, setDeleting] = useState(false);
@@ -232,6 +247,21 @@ export default function Perfil() {
         <div className="flex flex-wrap gap-4"><Link to="/privacidade">Privacidade</Link><Link to="/regulamento">Regulamento</Link><Link to="/termos-premium">Termos Premium</Link><a href="mailto:contato@3buk.com">Suporte</a></div>
         <button type="button" className="text-[var(--buky-danger)]" onClick={() => setDeleteOpen(true)}>Excluir minha conta</button>
       </section>
+      {SHOW_FACE_SEARCH && (
+        <>
+          <section className="mt-6 space-y-3 border-t border-[var(--buky-line)] py-5 text-sm">
+            <h2 className="font-semibold">{pt.consentimentoFacial.perfil}</h2>
+            <p className="text-[var(--buky-muted)]">{pt.consentimentoFacial.fotosPublicadas}</p>
+            <button type="button" className="text-[var(--buky-neon)]" onClick={() => setFaceOpen(true)}>{pt.consentimentoFacial.botaoRevogar}</button>
+          </section>
+          <Sheet open={faceOpen} onClose={() => { if (!faceSaving) setFaceOpen(false); }} label={pt.consentimentoFacial.perfil}>
+            <h2 className="text-2xl font-bold">{pt.consentimentoFacial.perfil}</h2>
+            <p className="mt-4">{pt.consentimentoFacial.confirmar}</p>
+            <button type="button" className="buky-btn mt-5" disabled={faceSaving} onClick={() => void revogarFace()}>{pt.consentimentoFacial.botaoRevogar}</button>
+            <button type="button" className="mt-2 w-full py-3 text-sm text-[var(--buky-muted)]" disabled={faceSaving} onClick={() => setFaceOpen(false)}>{pt.comum.cancelar}</button>
+          </Sheet>
+        </>
+      )}
       <Sheet open={deleteOpen} onClose={() => { if (!deleting) { setDeleteOpen(false); setConfirmation(""); } }} label="Excluir minha conta">
         <h2 className="text-2xl font-bold">Excluir minha conta</h2>
         <p className="mt-4">Seus treinos, Bukys, associações às fotos e perfil serão apagados. Fotos de eventos e registros de pedidos e sorteios podem ser mantidos por obrigação legal ou prevenção a fraudes. O Premium ser? perdido sem reembolso automático. Esta ação ? irreversível.</p>

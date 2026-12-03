@@ -1,3 +1,4 @@
+import { CONSENT_VERSION } from "../../../../supabase/functions/_shared/biometric-consent";
 import { supabase } from "@/lib/supabase";
 import { apiRegisterDownload, type DownloadPermission } from "@/lib/libraryApi";
 
@@ -65,6 +66,36 @@ export async function listFotoEvents(): Promise<FotoEvent[]> {
   return buildEvents((data ?? []) as FilterRow[]);
 }
 
+export class FaceSearchError extends Error {
+  constructor(
+    public code: "consent_required" | "rate_limited" | "generic",
+    message: string,
+    public retryAfterSeconds?: number,
+  ) {
+    super(message);
+    this.name = "FaceSearchError";
+  }
+}
+
+export async function getActiveFaceConsent(userId: string): Promise<boolean> {
+  const { data, error } = await supabase.from("biometric_consents").select("id")
+    .eq("user_id", userId).eq("consent_version", CONSENT_VERSION).is("revoked_at", null).limit(1);
+  if (error) throw error;
+  return (data?.length ?? 0) > 0;
+}
+
+export async function saveFaceConsent(userId: string): Promise<void> {
+  const { error } = await supabase.from("biometric_consents").insert({
+    user_id: userId, consent_version: CONSENT_VERSION, user_agent: navigator.userAgent,
+  });
+  if (error && error.code !== "23505") throw error;
+}
+
+export async function revokeFaceConsentAndHistory(): Promise<void> {
+  const { error } = await supabase.rpc("delete_my_face_history");
+  if (error) throw error;
+}
+
 export async function searchMyPhotos(selfie: File, ev: FotoEvent): Promise<FotoMatch[]> {
   const { data: s } = await supabase.auth.getSession();
   const token = s.session?.access_token;
@@ -81,7 +112,13 @@ export async function searchMyPhotos(selfie: File, ev: FotoEvent): Promise<FotoM
     body: form,
   });
   const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(json.error || json.message || "Erro ao buscar fotos.");
+  if (!res.ok) {
+    const code = res.status === 403 && json.error === "consent_required" ? "consent_required"
+      : res.status === 429 && json.error === "rate_limited" ? "rate_limited" : "generic";
+    const retry = Number(json.retry_after ?? res.headers.get("Retry-After"));
+    throw new FaceSearchError(code, json.message || json.error || "Erro ao buscar fotos.",
+      Number.isFinite(retry) && retry > 0 ? retry : undefined);
+  }
   return (json.matches ?? []) as FotoMatch[];
 }
 

@@ -10,7 +10,8 @@ import { ScreenHeader, Sheet } from "../components/ui";
 import EventCalendar from "../components/EventCalendar";
 import { apiGetDownloadStatus } from "@/lib/libraryApi";
 import { brl } from "@/lib/walletApi";
-import { downloadPhoto, listFotoEvents, searchMyPhotos, type FotoEvent, type FotoMatch } from "../lib/fotos";
+import { downloadPhoto, FaceSearchError, getActiveFaceConsent, listFotoEvents, saveFaceConsent, searchMyPhotos, type FotoEvent, type FotoMatch } from "../lib/fotos";
+import { supabase } from "@/lib/supabase";
 import { pageSlice } from "../lib/listPage";
 
 const DRIVE_URL = "https://drive.google.com/drive/folders/1fgjMr5gKO2aDpTvbeYVio_HtbF-IX4tI";
@@ -32,6 +33,10 @@ export default function Fotos() {
   const [pickEvent, setPickEvent] = useState(false);
   const [status, setStatus] = useState<"idle" | "loading" | "done" | "error">("idle");
   const [stage, setStage] = useState(0);
+  const [consentOpen, setConsentOpen] = useState(false);
+  const [consentChecked, setConsentChecked] = useState(false);
+  const [consentSaving, setConsentSaving] = useState(false);
+  const [searchAttempt, setSearchAttempt] = useState(0);
   const [matches, setMatches] = useState<FotoMatch[]>([]);
   const [shown, setShown] = useState(25);
   const [open, setOpen] = useState<FotoMatch | null>(null);
@@ -45,30 +50,72 @@ export default function Fotos() {
   const selfieUrl = useMemo(() => (selfie ? URL.createObjectURL(selfie) : null), [selfie]);
   useEffect(() => () => void (selfieUrl && URL.revokeObjectURL(selfieUrl)), [selfieUrl]);
 
-  // Busca sola en cuanto hay evento y selfie
+  // Comprueba el consentimiento vigente antes de cada búsqueda.
   useEffect(() => {
-    if (!event || !selfie) return;
+    if (!SHOW_FACE_SEARCH || !event || !selfie) return;
     let cancelled = false;
     setStatus("loading");
     setShown(25);
     setStage(0);
     const timers = [3000, 8000].map((ms, i) => window.setTimeout(() => setStage(i + 1), ms));
-    searchMyPhotos(selfie, event)
-      .then((m) => {
+    void (async () => {
+      try {
+        const { data: { user }, error } = await supabase.auth.getUser();
+        if (error) throw error;
+        if (!user) throw new Error("Faça login para buscar suas fotos.");
+        const consent = await getActiveFaceConsent(user.id);
         if (cancelled) return;
-        setMatches(m);
+        if (!consent) {
+          setStatus("idle");
+          setConsentChecked(false);
+          setConsentOpen(true);
+          return;
+        }
+        const result = await searchMyPhotos(selfie, event);
+        if (cancelled) return;
+        setMatches(result);
         setStatus("done");
-      })
-      .catch((e: unknown) => {
+      } catch (e: unknown) {
         if (cancelled) return;
-        setStatus("error");
-        toast.error(e instanceof Error ? e.message : pt.comum.erro);
-      });
-    return () => {
-      cancelled = true;
-      timers.forEach(clearTimeout);
-    };
-  }, [event, selfie]);
+        if (e instanceof FaceSearchError && e.code === "consent_required") {
+          setStatus("idle");
+          setConsentChecked(false);
+          setConsentOpen(true);
+        } else if (e instanceof FaceSearchError && e.code === "rate_limited") {
+          setStatus("idle");
+          toast.error(e.retryAfterSeconds ? pt.consentimentoFacial.limite(Math.ceil(e.retryAfterSeconds / 60)) : pt.consentimentoFacial.limiteSemPrazo);
+        } else {
+          setStatus("error");
+          toast.error(e instanceof Error ? e.message : pt.comum.erro);
+        }
+      } finally {
+        timers.forEach(clearTimeout);
+      }
+    })();
+    return () => { cancelled = true; timers.forEach(clearTimeout); };
+  }, [event, selfie, searchAttempt]);
+
+  const cancelarConsentimento = () => {
+    if (consentSaving) return;
+    setConsentOpen(false);
+    setSelfie(null);
+  };
+
+  const aceitarConsentimento = async () => {
+    setConsentSaving(true);
+    try {
+      const { data: { user }, error } = await supabase.auth.getUser();
+      if (error) throw error;
+      if (!user) throw new Error("Faça login para continuar.");
+      await saveFaceConsent(user.id);
+      setConsentOpen(false);
+      setSearchAttempt((n) => n + 1);
+    } catch {
+      toast.error(pt.consentimentoFacial.erroSalvar);
+    } finally {
+      setConsentSaving(false);
+    }
+  };
 
   const onFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
@@ -186,6 +233,22 @@ export default function Fotos() {
           {matches.length > shown && <button type="button" className="mx-6 mt-4 rounded-full border border-[var(--buky-line)] px-4 py-2 text-sm" onClick={() => setShown((n) => n + 25)}>Ver mais</button>}
         </>
       )}
+
+      <Sheet open={consentOpen} onClose={cancelarConsentimento} label={pt.consentimentoFacial.titulo}>
+        <h2 className="font-buky text-[28px] leading-none">{pt.consentimentoFacial.titulo}</h2>
+        <div className="mt-4 space-y-3 text-sm text-[var(--buky-muted)]">
+          <p>{pt.consentimentoFacial.explicacao}</p>
+          <p>{pt.consentimentoFacial.processamento}</p>
+          <p>{pt.consentimentoFacial.revogacao}</p>
+          <p>{pt.consentimentoFacial.restricoes}</p>
+          <label className="flex items-start gap-2 text-white">
+            <input type="checkbox" checked={consentChecked} onChange={(e) => setConsentChecked(e.target.checked)} />
+            <span>{pt.consentimentoFacial.aceite}</span>
+          </label>
+        </div>
+        <button type="button" className="buky-btn mt-5" disabled={!consentChecked || consentSaving} onClick={() => void aceitarConsentimento()}>{pt.consentimentoFacial.continuar}</button>
+        <button type="button" className="mt-2 w-full py-3 text-sm text-[var(--buky-muted)]" disabled={consentSaving} onClick={cancelarConsentimento}>{pt.consentimentoFacial.cancelar}</button>
+      </Sheet>
 
       <Sheet open={Boolean(buy)} onClose={() => setBuy(null)} label={pt.fotos.comprarTitulo}>
         {buy && (
