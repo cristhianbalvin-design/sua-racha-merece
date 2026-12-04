@@ -742,3 +742,43 @@ export async function getSponsorshipWinners(): Promise<SponsorWinner[]> {
   return (data ?? []) as SponsorWinner[];
 }
 
+
+
+// Contrato de las campa?as por m?rito; el servidor calcula las posiciones finales.
+export type CampaignPlan = "free" | "premium";
+export type CampaignScope = "city" | "brasil";
+export interface Campaign { id: string; code: string; name: string; status: "open" | "closing" | "closed"; send_starts_on: string; send_ends_on: string; close_day: string; send_days: number; can_send: boolean; participating: boolean; total_sent: number; sends_count: number; days_done: number }
+export interface CampaignCurrent { plan: CampaignPlan; balance: number; history_total: number; balance_resets_on: string; campaigns: Campaign[] }
+export interface CampaignSendResult { duplicate: boolean; total_sent: number; sends_count: number; balance: number }
+export interface CampaignRankingItem { pos: number; initials: string; nickname: string | null; bukys: number; multiplier: number | null; score: number | null; days_done: number; role: string | null; me: boolean }
+export interface CampaignRanking { campaign_id: string; name: string; status: string; final: boolean; scope: CampaignScope; city_code: number | null; total: number; items: CampaignRankingItem[]; me: { pos: number; bukys: number; multiplier: number | null; score: number | null; days_done: number; send_days: number; role: string | null } | null }
+export interface CampaignResultPosition { pos: number; role: string | null; takes_rank: number | null; days_done: number; send_days: number; multiplier: number; score: number; bukys: number }
+export interface CampaignResult { id: string; code: string; name: string; plan: CampaignPlan; close_day: string; my_city: CampaignResultPosition | null; my_brasil: CampaignResultPosition | null; top_city: CampaignResultTop[]; top_brasil: CampaignResultTop[] }
+export interface CampaignResultTop { pos: number; initials: string; nickname: string | null; score: number }
+export interface CampaignPrize { result_id: string; campaign_id: string; campaign_name: string; plan: CampaignPlan; scope: CampaignScope; city_code: number | null; rank: number; substitute: boolean; score: number; days_done: number; send_days: number; multiplier: number; delivery_status: string; response_deadline: string | null; prize: { title: string; description: string; kind: string; image_url: string | null } }
+
+export async function getCampaignCurrent(): Promise<CampaignCurrent> {
+  const { data, error } = await supabase.rpc("buky_campaign_current");
+  if (error) throw error;
+  return data as unknown as CampaignCurrent;
+}
+export async function sendToCampaign(input: { campaignId: string; amount: number; idempotencyKey: string }): Promise<CampaignSendResult> {
+  const { data, error } = await supabase.rpc("buky_campaign_send", { p_campaign_id: input.campaignId, p_amount: input.amount, p_idempotency_key: input.idempotencyKey });
+  if (error) throw error;
+  return data as unknown as CampaignSendResult;
+}
+export async function getCampaignRanking(id: string, scope: CampaignScope, limit = 25, offset = 0): Promise<CampaignRanking> {
+  const { data, error } = await supabase.rpc("buky_campaign_ranking", { p_campaign_id: id, p_scope: scope, p_limit: limit, p_offset: offset });
+  if (error) throw error;
+  return data as unknown as CampaignRanking;
+}
+export async function getCampaignResults(): Promise<CampaignResult[]> {
+  const { data, error } = await supabase.rpc("buky_campaign_results_list");
+  if (error) throw error;
+  return (data ?? []) as unknown as CampaignResult[];
+}
+export async function getCampaignPrizes(): Promise<CampaignPrize[]> {
+  const { data, error } = await supabase.rpc("buky_my_campaign_prizes");
+  if (error) throw error;
+  return (data ?? []) as unknown as CampaignPrize[];
+}

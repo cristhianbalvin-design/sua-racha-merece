@@ -18,6 +18,6 @@ describe("avisos", () => {
     expect(Object.values(groups)[0]).toHaveLength(2);
     expect(avisoLabel("wallet_credited")).toBe("Saldo");
     expect(avisoLabel("premium_activated")).toBe("Premium");
-    expect(avisoLabel("buky_raffle_won")).toBe("Sorteio");
+    expect(avisoLabel("buky_raffle_won")).toBe("Campanha");
   });
 });

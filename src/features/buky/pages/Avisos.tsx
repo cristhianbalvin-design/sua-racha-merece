@@ -65,7 +65,7 @@ export default function Avisos() {
                       "buky_prize_redeemed",
                     ].includes(n.type)
                   )
-                    navigate("/app/bolsa/sorteios?aba=resultados");
+                    navigate("/app/campanhas?aba=resultados");
                 }}
               >
                 <span className="block text-xs text-[var(--buky-muted)]">{avisoLabel(n.type)}</span>

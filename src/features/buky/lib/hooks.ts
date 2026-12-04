@@ -242,3 +242,29 @@ export function useNationalRanking() {
   const { user } = useAuth();
   return useQuery({ queryKey: ["buky", "ranking", "national"], queryFn: api.getNationalRanking, enabled: Boolean(user), staleTime: 60_000 });
 }
+
+
+// Las claves incluyen el usuario para evitar compartir datos entre sesiones.
+export function useCampaignCurrent() {
+  const { user } = useAuth();
+  return useQuery({ queryKey: ["buky", "campaigns", user?.id, "current"], queryFn: api.getCampaignCurrent, enabled: !!user, staleTime: 30000 });
+}
+export function useCampaignRanking(id: string | undefined, scope: api.CampaignScope, limit = 25, offset = 0) {
+  const { user } = useAuth();
+  return useQuery({ queryKey: ["buky", "campaigns", user?.id, "ranking", id, scope, limit, offset], queryFn: () => api.getCampaignRanking(id!, scope, limit, offset), enabled: !!user && !!id, staleTime: 30000 });
+}
+export function useCampaignResults() {
+  const { user } = useAuth();
+  return useQuery({ queryKey: ["buky", "campaigns", user?.id, "results"], queryFn: api.getCampaignResults, enabled: !!user });
+}
+export function useCampaignPrizes() {
+  const { user } = useAuth();
+  return useQuery({ queryKey: ["buky", "campaigns", user?.id, "prizes"], queryFn: api.getCampaignPrizes, enabled: !!user });
+}
+export function useSendToCampaign() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: api.sendToCampaign, onSuccess: () => {
+    void qc.invalidateQueries({ queryKey: ["buky", "campaigns"] });
+    void qc.invalidateQueries({ queryKey: qk.summary });
+  } });
+}
