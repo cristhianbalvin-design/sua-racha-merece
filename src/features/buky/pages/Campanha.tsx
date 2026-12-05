@@ -10,6 +10,8 @@ import { submitParticipationEvidence } from "@/lib/participationEvidence";
 import { supabase } from "@/lib/supabase";
 import { pt } from "../i18n";
 import { Spinner } from "../components/ui";
+import { KitTimeline } from "../components/KitTimeline";
+import { isKitStage } from "../lib/kitTimeline";
 import { useMyStatus } from "../lib/hooks";
 
 const P = pt.patrocinio;
@@ -53,6 +55,15 @@ export default function Campanha() {
   const fromFotos = (location.state as { photo?: PhotoRef } | null)?.photo ?? null;
 
   const { data: campaign, isLoading } = useQuery({ queryKey: ["buky", "campaign", id], queryFn: () => apiGetCampaignById(id) });
+  const { data: timeline, isError: timelineError } = useQuery({
+    queryKey: ["buky", "kit-timeline", id],
+    enabled: Boolean(id),
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("buky_kit_timeline", { p_campaign_id: id });
+      if (error) throw error;
+      return data as { stage: unknown } | null;
+    },
+  });
   const { data: st } = useMyStatus();
   const { data: part, isLoading: loadingPart } = useQuery({
     queryKey: ["buky", "participation", id, user?.id],
@@ -156,6 +167,7 @@ export default function Campanha() {
       </div>
 
       <div className={`px-6 ${hero ? "-mt-10 relative" : "mt-4"}`}>
+        {!timelineError && isKitStage(timeline?.stage) && <KitTimeline stage={timeline.stage} />}
         <p className="buky-label text-[var(--buky-neon)]">{[campaign.sport, campaign.city].filter(Boolean).join(" · ")}</p>
         <h1 className="font-buky mt-2 text-[34px] leading-[1.02]">{campaign.name}</h1>
         <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-sm text-[var(--buky-muted)]">

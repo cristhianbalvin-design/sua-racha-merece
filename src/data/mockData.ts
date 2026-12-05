@@ -28,6 +28,7 @@ export const sports = sportsMaster;
 
 // ─── Interfaces ─────────────────────────────────────────────────
 export interface Campaign {
+  kitStage?: import("@/features/buky/lib/kitTimeline").KitStage;
   id: string;
   name: string;
   sport: string;

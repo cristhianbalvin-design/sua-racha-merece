@@ -1,4 +1,8 @@
 import { useState, useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import { supabase } from '@/lib/supabase';
+import { KIT_STAGES, KIT_STAGE_LABELS, KIT_STAGE_ERRORS, type KitStage } from '@/features/buky/lib/kitTimeline';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, Check, Trash2, Image as ImageIcon, Edit, Eye, EyeOff } from 'lucide-react';
 import { apiGetCampaigns, apiAddCampaign, apiUpdateCampaign, apiDeleteCampaign, apiGetSports, apiGetRegions, apiUploadCampaignImage, apiGetParticipationCountsByCampaign } from '@/lib/mockApi';
@@ -22,6 +26,9 @@ const statusColor: Record<string, string> = {
 };
 
 const AdminCampaigns = () => {
+  const qc = useQueryClient();
+  const [selectedStages, setSelectedStages] = useState<Record<string, KitStage>>({});
+  const [updatingStage, setUpdatingStage] = useState<string | null>(null);
   const [nameFilter, setNameFilter] = useState('');
   const [sportFilter, setSportFilter] = useState('Todos');
   const [monthFilter, setMonthFilter] = useState('Todos');
@@ -213,6 +220,34 @@ const AdminCampaigns = () => {
     await apiUpdateCampaign(id, { status: newStatus });
   };
 
+  const handleKitStageUpdate = async (campaign: Campaign) => {
+    const stage = selectedStages[campaign.id] ?? campaign.kitStage ?? 'inicio';
+    if (updatingStage || !window.confirm('Os participantes serão avisados quando a etapa avançar.')) return;
+    setUpdatingStage(campaign.id);
+    try {
+      const { data, error } = await supabase.rpc('admin_set_campaign_kit_stage', {
+        p_campaign_id: campaign.id, p_stage: stage, p_notify: true,
+      });
+      if (error) throw error;
+      const result = data as { notified: number };
+      setCampaignsList(prev => prev.map(c => c.id === campaign.id ? { ...c, kitStage: stage } : c));
+      setSelectedStages(prev => { const next = { ...prev }; delete next[campaign.id]; return next; });
+      toast.success(`Etapa atualizada. Participantes avisados: ${result.notified}.`);
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['buky', 'campaigns'] }),
+        qc.invalidateQueries({ queryKey: ['buky', 'campaigns-open'] }),
+        qc.invalidateQueries({ queryKey: ['buky', 'campaign', campaign.id] }),
+        qc.invalidateQueries({ queryKey: ['buky', 'kit-timeline', campaign.id] }),
+      ]);
+    } catch (error) {
+      const message = String((error as { message?: string })?.message ?? '');
+      const code = Object.keys(KIT_STAGE_ERRORS).find(key => message.includes(key));
+      toast.error(code ? KIT_STAGE_ERRORS[code] : 'Não foi possível atualizar a etapa. Tente novamente.');
+    } finally {
+      setUpdatingStage(null);
+    }
+  };
+
   const handleDeleteCampaign = async (id: string, campaignName: string) => {
     if (window.confirm(`Tem certeza que deseja excluir a campanha "${campaignName}"? Isso também irá excluir todas as participações vinculadas a ela.`)) {
       try {
@@ -298,13 +333,14 @@ const AdminCampaigns = () => {
                 <th className="text-left px-4 py-3 text-ui text-xs text-muted-foreground">MÊS DA CAMPANHA</th>
                 <th className="text-left px-4 py-3 text-ui text-xs text-muted-foreground">PARTICIPANTES</th>
                 <th className="text-left px-4 py-3 text-ui text-xs text-muted-foreground">ESTADO DA CAMPANHA</th>
+                <th className="text-left px-4 py-3 text-ui text-xs text-muted-foreground">ETAPA DO KIT</th>
                 <th className="px-4 py-3"></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">
+                  <td colSpan={7} className="px-4 py-8 text-center text-muted-foreground">
                     Nenhuma campanha encontrada.
                   </td>
                 </tr>
@@ -330,6 +366,22 @@ const AdminCampaigns = () => {
                         <option value="Eliminado">Eliminado</option>
                         <option value="Qualificado">Qualificado</option>
                       </select>
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex flex-col gap-2">
+                        <select
+                          aria-label={`Etapa do Kit: ${c.name}`}
+                          value={selectedStages[c.id] ?? c.kitStage ?? 'inicio'}
+                          onChange={(e) => setSelectedStages(prev => ({ ...prev, [c.id]: e.target.value as KitStage }))}
+                          disabled={updatingStage !== null}
+                          className="bg-card border border-border text-sm rounded-lg px-3 py-2 text-foreground focus:outline-none focus:ring-2 focus:ring-primary cursor-pointer"
+                        >
+                          {KIT_STAGES.map(stage => <option key={stage} value={stage}>{KIT_STAGE_LABELS[stage]}</option>)}
+                        </select>
+                        <button type="button" onClick={() => void handleKitStageUpdate(c)} disabled={updatingStage !== null} className="bg-primary text-primary-foreground text-ui text-xs px-3 py-2 rounded-xl disabled:opacity-60">
+                          Atualizar etapa
+                        </button>
+                      </div>
                     </td>
                     <td className="px-4 py-3 text-right">
                       <div className="flex justify-end gap-1">

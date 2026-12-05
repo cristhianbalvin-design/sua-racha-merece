@@ -3,6 +3,7 @@
  * Centralizados para que el cliente los revise en un solo lugar.
  */
 export const pt = {
+  kitTimeline: { titulo: "Etapas do Kit 3buk", estados: { done: "Concluída", current: "Etapa atual", upcoming: "Próxima etapa" } },
   cuponsParceiros: {
     titulo: "Cupons de parceiros", subtitulo: "Benefícios grátis para você", fisicos: "Físicos", digitais: "Digitais",
     baixar: "BAIXAR CUPOM", ver: "VER CUPOM", meus: "Meus cupons", vazio: "Nenhum cupom disponível no momento.",
