@@ -33,6 +33,10 @@ on:
         description: "Aplicar solo el paso SQL 51 (RLS de avisos, etapas del Kit 3buk, avisos de invitación)"
         type: boolean
         default: false
+      datos_campanhas:
+        description: "Cargar preguntas del Patrocínio 3buk y premios [TESTE] de campañas"
+        type: boolean
+        default: false
       datos_prueba:
         description: "Cargar los datos de prueba de Niterói ([TESTE])"
         type: boolean
@@ -162,6 +166,15 @@ jobs:
           f=supabase/manual-sql/buky/51_pendientes_cierre.sql
           psql "$DB" -q -v ON_ERROR_STOP=1 -f "$f" >/dev/null
           echo "::notice title=SQL aplicado::$(basename "$f") · sha256 $(sha256sum "$f" | cut -c1-12)"
+
+      - name: Cargar datos de prueba de campañas
+        if: inputs.datos_campanhas
+        env:
+          DB: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -e
+          psql "$DB" -q -v ON_ERROR_STOP=1 -f supabase/manual-sql/buky/datos_prueba_campanhas.sql >/dev/null
+          echo "::notice title=Datos de prueba::preguntas y premios de campañas cargados"
 
       - name: Normalizar ciudades de usuarios (paso 18)
         if: inputs.ciudades
