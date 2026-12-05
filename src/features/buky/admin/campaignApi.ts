@@ -9,6 +9,7 @@ export interface AdminCampaign {
   send_starts_on: string; send_ends_on: string; close_day: string;
   closed_at: string | null; published_at: string | null; sha256: string | null;
   participants: number; bukys_sent: number; prizes: number;
+  response_days: number | null; is_custom: boolean;
 }
 export interface CampaignPrize {
   id: string; campaign_id: string; scope: CampaignScope; city_code: number | null;
@@ -72,6 +73,16 @@ export async function passCampaignPrize(id: string): Promise<PassResult> {
   return data as PassResult;
 }
 const key = ["admin-buky", "campaigns"] as const;
+export type CampaignDefinition = { name: string; startsOn: string; endsOn: string; responseDays: number | null };
+export function useCampaignDefinitions() {
+  const qc = useQueryClient();
+  const refresh = () => qc.invalidateQueries({ queryKey: key });
+  const args = (v: CampaignDefinition) => ({ p_name: v.name, p_starts_on: v.startsOn, p_ends_on: v.endsOn, p_response_days: v.responseDays });
+  const define = useMutation({ mutationFn: async (v: CampaignDefinition) => { const { data, error } = await supabase.rpc("admin_buky_campaign_define", { ...args(v), p_code: null }); if (error) throw error; return data; }, onSuccess: refresh });
+  const update = useMutation({ mutationFn: async (v: CampaignDefinition & { code: string }) => { const { data, error } = await supabase.rpc("admin_buky_campaign_update", { ...args(v), p_code: v.code }); if (error) throw error; return data; }, onSuccess: refresh });
+  const cancel = useMutation({ mutationFn: async (code: string) => { const { data, error } = await supabase.rpc("admin_buky_campaign_cancel", { p_code: code }); if (error) throw error; return data; }, onSuccess: refresh });
+  return { define, update, cancel };
+}
 export function useAdminCampaigns(month: string | null) {
   return useQuery({ queryKey: [...key, "list", month], queryFn: () => listCampaigns(month) });
 }

@@ -748,7 +748,7 @@ export async function getSponsorshipWinners(): Promise<SponsorWinner[]> {
 export type CampaignPlan = "free" | "premium";
 export type CampaignScope = "city" | "brasil";
 export interface Campaign { id: string; code: string; name: string; status: "open" | "closing" | "closed"; send_starts_on: string; send_ends_on: string; close_day: string; send_days: number; can_send: boolean; participating: boolean; total_sent: number; sends_count: number; days_done: number }
-export interface CampaignCurrent { plan: CampaignPlan; balance: number; history_total: number; balance_resets_on: string; campaigns: Campaign[] }
+export interface CampaignCurrent { plan: CampaignPlan; balance: number; history_total: number; balance_resets_on: string | null; campaigns: Campaign[] }
 export interface CampaignSendResult { duplicate: boolean; total_sent: number; sends_count: number; balance: number }
 export interface CampaignRankingItem { pos: number; initials: string; nickname: string | null; bukys: number; multiplier: number | null; score: number | null; days_done: number; role: string | null; me: boolean }
 export interface CampaignRanking { campaign_id: string; name: string; status: string; final: boolean; scope: CampaignScope; city_code: number | null; total: number; items: CampaignRankingItem[]; me: { pos: number; bukys: number; multiplier: number | null; score: number | null; days_done: number; send_days: number; role: string | null } | null }

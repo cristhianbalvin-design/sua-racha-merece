@@ -12,7 +12,7 @@ const errors: Record<string, string> = {
   campaign_not_open: "Os envios desta campanha não estão abertos.", free_single_send: "No Freemium, é permitido só um envio por campanha.",
   insufficient_bukys: "Seu saldo de Bukys é insuficiente.", forbidden: "Você não tem permissão para este envio."
 };
-export default function SendToCampaignSheet({ campaign, balance, plan, resetOn, onClose }: { campaign: Campaign | null; balance: number; plan: CampaignPlan; resetOn: string; onClose: () => void }) {
+export default function SendToCampaignSheet({ campaign, balance, plan, resetOn, onClose }: { campaign: Campaign | null; balance: number; plan: CampaignPlan; resetOn: string | null; onClose: () => void }) {
   const send = useSendToCampaign();
   const [amount, setAmount] = useState(1);
   const [confirmed, setConfirmed] = useState(false);
@@ -55,7 +55,7 @@ export default function SendToCampaignSheet({ campaign, balance, plan, resetOn, 
       </div>
       <div className="mt-3 flex gap-2">{[["Metade", Math.ceil(balance / 2)], ["Tudo", balance]].map(([label, value]) => <button key={label} type="button" disabled={locked || balance < 1} className="flex-1 rounded-full border border-[var(--buky-line)] p-2" onClick={() => change(Number(value))}>{label}</button>)}</div>
       {plan === "free" && <label className="mt-4 flex gap-2 text-sm"><input type="checkbox" checked={confirmed} disabled={locked} onChange={(e) => setConfirmed(e.target.checked)} /> No Freemium, só um envio por campanha. Confirmo que não poderei desfazer este envio.</label>}
-      <p className="mt-3 text-sm text-[var(--buky-muted)]">O saldo será zerado em {formatCampaignDate(resetOn)}. Seu histórico não diminui.</p>
+      <p className="mt-3 text-sm text-[var(--buky-muted)]">{resetOn ? `O saldo será zerado ao fim da campanha, em ${formatCampaignDate(resetOn)}; seu histórico não diminui.` : "O saldo é zerado ao fim de cada campanha; seu histórico não diminui."}</p>
       {otherPending && <p className="mt-2 text-sm text-[#ffd27a]">Há um envio pendente em outra campanha. Volte a ela para confirmar o envio.</p>}
       {uncertain && <p className="mt-2 text-sm text-[#ffd27a]">Confirme o envio pendente antes de alterar a quantidade.</p>}
     </div>

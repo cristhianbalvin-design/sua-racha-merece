@@ -84,5 +84,9 @@
 	<false/>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>A câmera é usada para gravar o vídeo do Patrocínio 3buk dentro do app.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>O microfone grava o áudio do vídeo do Patrocínio 3buk.</string>
 </dict>
 </plist>
