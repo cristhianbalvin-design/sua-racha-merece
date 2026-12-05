@@ -14,6 +14,8 @@ export function groupAvisos(notices: Aviso[]) {
   }, {});
 }
 export function avisoLabel(type: string) {
+  if (type === "buky_sponsorship_invite") return "Patrocínio";
+  if (type === "buky_kit_stage") return "Kit 3buk";
   if (type.startsWith("premium_")) return "Premium";
   if (type.startsWith("buky_raffle_") || type.startsWith("buky_prize_")) return "Campanha";
   if (type.startsWith("wallet_")) return "Saldo";

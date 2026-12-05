@@ -1,3 +1,4 @@
+import { isKitStage } from "@/features/buky/lib/kitTimeline";
 import { supabase } from './supabase';
 import type { User, Campaign, Participation, Winner, HomePopup, TermsAndConditions } from '../data/mockData';
 import type { SportProfile, UserParticipationHistoryItem } from '@/types/sportProfile';
@@ -91,6 +92,7 @@ export const apiDeleteUser = async (userId: string) => {
 // Campaigns
 const mapCampaign = (row: any): Campaign => ({
   id: row.id,
+  kitStage: isKitStage(row.kit_stage) ? row.kit_stage : "inicio",
   name: row.name || row.description || '',
   sport: row.sport,
   sportIcon: row.sport_icon,

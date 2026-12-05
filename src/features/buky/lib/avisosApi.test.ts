@@ -16,6 +16,8 @@ describe("avisos", () => {
     const base = { type: "wallet_credited", title: "Saldo", message: "", read: false };
     const groups = groupAvisos([{ ...base, id: "1", created_at: "2026-11-20T12:00:00Z" }, { ...base, id: "2", created_at: "2026-11-20T13:00:00Z" }]);
     expect(Object.values(groups)[0]).toHaveLength(2);
+    expect(avisoLabel("buky_sponsorship_invite")).toBe("Patrocínio");
+    expect(avisoLabel("buky_kit_stage")).toBe("Kit 3buk");
     expect(avisoLabel("wallet_credited")).toBe("Saldo");
     expect(avisoLabel("premium_activated")).toBe("Premium");
     expect(avisoLabel("buky_raffle_won")).toBe("Campanha");
