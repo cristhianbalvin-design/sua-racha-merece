@@ -608,6 +608,17 @@ BEGIN
   RETURN v_id;
 END $$;
 
+CREATE OR REPLACE FUNCTION public.admin_buky_campaign_prizes(p_campaign_id uuid)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO '' AS $$
+BEGIN
+  IF NOT public.is_admin() THEN RAISE EXCEPTION 'forbidden' USING ERRCODE = '42501'; END IF;
+  RETURN coalesce((SELECT jsonb_agg(jsonb_build_object(
+      'id', z.id, 'campaign_id', z.campaign_id, 'scope', z.scope, 'city_code', z.city_code, 'rank', z.rank,
+      'title', z.title, 'description', z.description, 'kind', z.kind, 'image_url', z.image_url)
+    ORDER BY z.scope, z.city_code NULLS FIRST, z.rank)
+    FROM public.buky_campaign_prizes z WHERE z.campaign_id = p_campaign_id), '[]'::jsonb);
+END $$;
+
 CREATE OR REPLACE FUNCTION public.admin_buky_campaign_delete_prize(p_prize_id uuid)
 RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $$
 DECLARE v_pub timestamptz;
@@ -700,13 +711,13 @@ GRANT EXECUTE ON FUNCTION public.buky_campaign_generate(timestamptz), public.buk
 REVOKE ALL ON FUNCTION public.buky_campaign_send(uuid, integer, text), public.buky_campaign_current(),
   public.buky_campaign_ranking(uuid, text, integer, integer), public.buky_campaign_results_list(), public.buky_my_campaign_prizes(),
   public.admin_buky_campaigns(date), public.admin_buky_campaign_set_prize(uuid, text, integer, integer, text, text, text, text),
-  public.admin_buky_campaign_delete_prize(uuid), public.admin_buky_campaign_close(uuid, boolean),
+  public.admin_buky_campaign_delete_prize(uuid), public.admin_buky_campaign_prizes(uuid), public.admin_buky_campaign_close(uuid, boolean),
   public.admin_buky_campaign_publish(uuid), public.admin_buky_campaign_pass_prize(uuid), public.admin_buky_campaign_results(uuid)
   FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.buky_campaign_send(uuid, integer, text), public.buky_campaign_current(),
   public.buky_campaign_ranking(uuid, text, integer, integer), public.buky_campaign_results_list(), public.buky_my_campaign_prizes(),
   public.admin_buky_campaigns(date), public.admin_buky_campaign_set_prize(uuid, text, integer, integer, text, text, text, text),
-  public.admin_buky_campaign_delete_prize(uuid), public.admin_buky_campaign_close(uuid, boolean),
+  public.admin_buky_campaign_delete_prize(uuid), public.admin_buky_campaign_prizes(uuid), public.admin_buky_campaign_close(uuid, boolean),
   public.admin_buky_campaign_publish(uuid), public.admin_buky_campaign_pass_prize(uuid), public.admin_buky_campaign_results(uuid)
   TO authenticated, service_role;
 

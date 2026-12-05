@@ -3,6 +3,21 @@
  * Centralizados para que el cliente los revise en un solo lugar.
  */
 export const pt = {
+  adminCampanhas: {
+    erros: {
+      forbidden: "Voc? n?o tem permiss?o para esta a??o.",
+      campaign_not_found: "Campanha n?o encontrada.",
+      campaign_published: "A campanha j? foi publicada.",
+      campaign_not_closed: "A campanha ainda n?o foi fechada.",
+      campaign_not_ready: "A campanha ainda n?o est? pronta para esta a??o.",
+      title_required: "Informe o t?tulo do pr?mio.",
+      invalid_scope: "?mbito ou c?digo de cidade inv?lido.",
+      result_not_found: "Resultado n?o encontrado.",
+      campaign_not_published: "A campanha ainda n?o foi publicada.",
+      not_a_pending_winner: "Este resultado n?o ? um vencedor pendente.",
+      no_substitute_left: "N?o h? mais suplentes dispon?veis.",
+    },
+  },
   ranking: {
     titulo: "Ranking completo",
     cidade: "Cidade",

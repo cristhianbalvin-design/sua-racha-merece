@@ -350,7 +350,10 @@ DO $$ DECLARE A text := '48000000-0000-0000-0000-0000000000a1'; j jsonb; v_id uu
   -- El admin ve datos de contacto de titulares y suplentes
   j := public.admin_buky_campaign_results(A::uuid);
   IF NOT (j::text ~ 'u3@t48') THEN RAISE EXCEPTION 'el admin debe ver el correo del ganador'; END IF;
-  IF jsonb_array_length(public.admin_buky_campaigns(NULL)) < 0 THEN RAISE EXCEPTION 'lista admin'; END IF;
+  IF jsonb_array_length(public.admin_buky_campaign_prizes(A::uuid)) <> 5 THEN RAISE EXCEPTION 'lista de premios admin'; END IF;
+  PERFORM set_config('request.jwt.claim.sub', '48000000-0000-0000-0000-000000000001', true);
+  BEGIN PERFORM public.admin_buky_campaign_prizes(A::uuid); RAISE EXCEPTION 'un atleta listó premios admin';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END $$;
 
 -- ---------- 10. Tick programado: cierre automático solo a partir de la hora configurada ----------

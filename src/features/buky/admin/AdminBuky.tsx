@@ -6,6 +6,7 @@ import AdminLive from "./AdminLive";
 import AdminHeat from "./AdminHeat";
 import AdminRotas from "./AdminRotas";
 import AdminSorteios from "./AdminSorteios";
+import AdminCampanhas from "./AdminCampanhas";
 import AdminPatrocinadores from "./AdminPatrocinadores";
 import AdminTreinos from "./AdminTreinos";
 import AdminAvisos from "./AdminAvisos";
@@ -16,7 +17,8 @@ const TABS = [
   { to: "ao-vivo", label: "Ao vivo" },
   { to: "mapa-calor", label: "Mapa de calor" },
   { to: "rotas", label: "Rotas" },
-  { to: "sorteios", label: "Sorteios" },
+  { to: "campanhas", label: "Campanhas" },
+  { to: "sorteios", label: "Sorteios (legado)" },
   { to: "patrocinadores", label: "Patrocinadores" },
   { to: "treinos", label: "Treinos e atletas" },
   { to: "avisos", label: "Avisos" },
@@ -71,6 +73,7 @@ export default function AdminBuky() {
         <Route path="ao-vivo" element={<AdminLive />} />
         <Route path="mapa-calor" element={<AdminHeat />} />
         <Route path="rotas" element={<AdminRotas />} />
+        <Route path="campanhas" element={<AdminCampanhas />} />
         <Route path="sorteios" element={<AdminSorteios />} />
         <Route path="patrocinadores" element={<AdminPatrocinadores />} />
         <Route path="treinos" element={<AdminTreinos />} />
