@@ -4,7 +4,8 @@
 --  · Plan = public.user_is_premium(). Freemium y Premium comparten calendario, con campañas separadas por plan.
 --  · Día cumplido = día local con al menos 1 pasada premiada de un entrenamiento válido (no anulado) dentro de los
 --    días de envío. Los Bukys de regalo no son pasadas, así que no cuentan. El treino livre cuenta según un ajuste.
---  · El reseteo mensual usa el movimiento 'adjust' con ref_type 'month_reset' (no se amplía el CHECK del libro).
+--  · El saldo se reinicia al terminar cada campaña (respuesta del cliente 05/12/2026): movimiento 'adjust' con ref_type 'campaign_reset'.
+--  · El admin puede definir campañas con fechas y duración propias (admin_buky_campaign_define); el calendario automático de 15 días es el valor por defecto.
 --  · Los topes diarios ya existen (buky_daily_cap_*, buky_daily_sessions_*); aquí solo se sube Premium a 3 entrenos/día.
 --  · Todo valor de negocio dudoso queda en app_settings. Las funciones con p_now permiten probar el calendario.
 BEGIN;
@@ -13,7 +14,8 @@ BEGIN;
 -- Ajustes (valores provisionales; no pisan lo que el admin ya configuró)
 -- ---------------------------------------------------------------------------
 INSERT INTO public.app_settings (key, value, description) VALUES
- ('campaign_reset_time', '"23:59"'::jsonb, 'Hora local (São Paulo) del reseteo del saldo el último día del mes'),
+ ('campaign_reset_time', '"23:59"'::jsonb, 'Hora local (São Paulo) del reseteo del saldo el último día de envío de cada campaña'),
+ ('campaign_auto_generate', 'true'::jsonb, 'Genera automáticamente el calendario por defecto de campañas de 15 días'),
  ('campaign_compute_time', '"08:00"'::jsonb, 'Hora local del día de cierre en que se calcula la campaña automáticamente'),
  ('campaign_city_prizes_mode', '"only_with_prizes"'::jsonb, 'Ciudades premiadas: only_with_prizes (solo con premios cargados) o all'),
  ('campaign_city_min_participants', '0'::jsonb, 'Participantes mínimos para que un ranking de ciudad tenga ganadores'),
@@ -48,10 +50,17 @@ CREATE TABLE IF NOT EXISTS public.buky_campaigns (
   published_at timestamptz,
   candidates_snapshot jsonb,
   candidates_sha256 text,
+  response_days integer CHECK (response_days BETWEEN 1 AND 120),   -- plazo del ganador; NULL = ajuste winner_response_days
+  balance_reset_at timestamptz,                                    -- cuándo se reinició el saldo al terminar la campaña
+  is_custom boolean NOT NULL DEFAULT false,                        -- definida o editada por el admin
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (code, plan),
   CHECK (send_starts_on <= send_ends_on AND close_day = send_ends_on + 1)
 );
+
+ALTER TABLE public.buky_campaigns ADD COLUMN IF NOT EXISTS response_days integer CHECK (response_days BETWEEN 1 AND 120);
+ALTER TABLE public.buky_campaigns ADD COLUMN IF NOT EXISTS balance_reset_at timestamptz;
+ALTER TABLE public.buky_campaigns ADD COLUMN IF NOT EXISTS is_custom boolean NOT NULL DEFAULT false;
 
 CREATE TABLE IF NOT EXISTS public.buky_campaign_sends (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -125,13 +134,14 @@ CREATE UNIQUE INDEX IF NOT EXISTS buky_campaign_results_brasil_pos
   ON public.buky_campaign_results (campaign_id, position) WHERE scope = 'brasil';
 CREATE INDEX IF NOT EXISTS buky_campaign_results_user_idx ON public.buky_campaign_results (user_id);
 
-CREATE TABLE IF NOT EXISTS public.buky_monthly_resets (
+-- Un reinicio por usuario y campaña (código compartido por los dos planes).
+CREATE TABLE IF NOT EXISTS public.buky_campaign_resets (
   user_id uuid NOT NULL REFERENCES public.users(id),
-  month date NOT NULL CHECK (month = date_trunc('month', month::timestamp)::date),
+  code text NOT NULL,
   amount integer NOT NULL CHECK (amount > 0),
   ledger_id bigint UNIQUE REFERENCES public.buky_ledger(id),
   created_at timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (user_id, month)
+  PRIMARY KEY (user_id, code)
 );
 
 -- Sin acceso directo: el atleta y el admin pasan por las funciones de abajo.
@@ -140,9 +150,9 @@ ALTER TABLE public.buky_campaign_sends ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.buky_campaign_entries ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.buky_campaign_prizes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.buky_campaign_results ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.buky_monthly_resets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.buky_campaign_resets ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.buky_campaigns, public.buky_campaign_sends, public.buky_campaign_entries,
-  public.buky_campaign_prizes, public.buky_campaign_results, public.buky_monthly_resets FROM PUBLIC, anon, authenticated;
+  public.buky_campaign_prizes, public.buky_campaign_results, public.buky_campaign_resets FROM PUBLIC, anon, authenticated;
 
 -- ---------------------------------------------------------------------------
 -- Cálculos puros y auxiliares
@@ -189,7 +199,9 @@ RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $$
 DECLARE
   v_today date := (p_now AT TIME ZONE public.buky_tz())::date;
   v_month date; v_last date; v_half integer; v_plan text; v_start date; v_end date; v_close date; v_n integer := 0; v_rows integer;
+  v_code text;
 BEGIN
+  IF public.buky_setting_text('campaign_auto_generate', 'true') <> 'true' THEN RETURN 0; END IF;
   FOR v_month IN SELECT (date_trunc('month', v_today::timestamp) + make_interval(months => n))::date
                  FROM pg_catalog.generate_series(0, 2) AS n LOOP
     v_last := (v_month + interval '1 month - 1 day')::date;
@@ -198,11 +210,16 @@ BEGIN
       v_end := CASE WHEN v_half = 1 THEN v_month + 13 ELSE v_last - 1 END;
       v_close := v_end + 1;
       CONTINUE WHEN v_close < v_today;
+      v_code := to_char(v_month, 'YYYY-MM') || '-' || v_half;
+      -- No pisa el período de otra campaña (por ejemplo una definida por el admin)
+      CONTINUE WHEN EXISTS (SELECT 1 FROM public.buky_campaigns o
+                            WHERE o.code <> v_code AND o.send_starts_on <= v_end AND o.send_ends_on >= v_start);
       FOREACH v_plan IN ARRAY ARRAY['free', 'premium'] LOOP
-        INSERT INTO public.buky_campaigns (code, plan, name, send_starts_on, send_ends_on, close_day, status)
-        VALUES (to_char(v_month, 'YYYY-MM') || '-' || v_half, v_plan,
+        INSERT INTO public.buky_campaigns (code, plan, name, send_starts_on, send_ends_on, close_day, status, balance_reset_at)
+        VALUES (v_code, v_plan,
                 public.buky_campaign_month_name(v_month) || ' ' || v_half, v_start, v_end, v_close,
-                CASE WHEN v_today < v_start THEN 'scheduled' WHEN v_today <= v_end THEN 'open' ELSE 'closing' END)
+                CASE WHEN v_today < v_start THEN 'scheduled' WHEN v_today <= v_end THEN 'open' ELSE 'closing' END,
+                CASE WHEN v_today > v_end THEN p_now END)
         ON CONFLICT (code, plan) DO NOTHING;
         GET DIAGNOSTICS v_rows = ROW_COUNT;
         v_n := v_n + v_rows;
@@ -374,29 +391,35 @@ BEGIN
 END $$;
 
 -- ---------------------------------------------------------------------------
--- Reseteo mensual del saldo (el histórico found_total + gift_total no se toca)
+-- Reinicio del saldo al terminar cada campaña (el histórico found_total + gift_total no se toca).
+-- Corre el último día de envío a la hora configurada. Un reinicio por usuario y campaña; los Bukys ganados después
+-- quedan para la campaña siguiente. Las campañas de prueba (is_test) no reinician saldos.
 -- ---------------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION public.buky_monthly_reset_run(p_now timestamptz DEFAULT now(), p_force boolean DEFAULT false)
+CREATE OR REPLACE FUNCTION public.buky_campaign_reset_run(p_now timestamptz DEFAULT now(), p_force boolean DEFAULT false)
 RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $$
 DECLARE
   v_local timestamp := p_now AT TIME ZONE public.buky_tz();
-  v_month date := date_trunc('month', v_local)::date;
-  v_last date := (date_trunc('month', v_local) + interval '1 month - 1 day')::date;
   v_time time := coalesce(nullif(public.buky_setting_text('campaign_reset_time', '23:59'), '')::time, '23:59'::time);
-  r record; v_bal integer; v_mov jsonb; v_n integer := 0;
+  k record; r record; v_bal integer; v_mov jsonb; v_n integer := 0;
 BEGIN
-  IF NOT p_force AND (v_local::date <> v_last OR v_local::time < v_time) THEN RETURN 0; END IF;
-  FOR r IN SELECT b.user_id FROM public.buky_balances b
-           WHERE b.balance > 0 AND NOT EXISTS (SELECT 1 FROM public.buky_monthly_resets m WHERE m.user_id = b.user_id AND m.month = v_month)
+  FOR k IN SELECT DISTINCT ON (c.code) c.code, c.send_ends_on, c.name
+           FROM public.buky_campaigns c
+           WHERE c.balance_reset_at IS NULL AND NOT c.is_test
+             AND (p_force OR v_local::date > c.send_ends_on OR (v_local::date = c.send_ends_on AND v_local::time >= v_time))
+           ORDER BY c.code, c.send_ends_on
   LOOP
-    SELECT balance INTO v_bal FROM public.buky_balances WHERE user_id = r.user_id FOR UPDATE;
-    CONTINUE WHEN v_bal IS NULL OR v_bal <= 0;
-    v_mov := public.apply_buky_movement(r.user_id, 'adjust', -v_bal, 'month_reset', to_char(v_month, 'YYYY-MM'),
-               'month_reset:' || to_char(v_month, 'YYYY-MM'),
-               'Zerados · fim de ' || lower(public.buky_campaign_month_name(v_month)));
-    INSERT INTO public.buky_monthly_resets (user_id, month, amount, ledger_id)
-    VALUES (r.user_id, v_month, v_bal, (v_mov ->> 'ledger_id')::bigint) ON CONFLICT DO NOTHING;
-    v_n := v_n + 1;
+    FOR r IN SELECT b.user_id FROM public.buky_balances b
+             WHERE b.balance > 0 AND NOT EXISTS (SELECT 1 FROM public.buky_campaign_resets m WHERE m.user_id = b.user_id AND m.code = k.code)
+    LOOP
+      SELECT balance INTO v_bal FROM public.buky_balances WHERE user_id = r.user_id FOR UPDATE;
+      CONTINUE WHEN v_bal IS NULL OR v_bal <= 0;
+      v_mov := public.apply_buky_movement(r.user_id, 'adjust', -v_bal, 'campaign_reset', k.code,
+                 'campaign_reset:' || k.code, 'Zerados · fim da campanha ' || k.name);
+      INSERT INTO public.buky_campaign_resets (user_id, code, amount, ledger_id)
+      VALUES (r.user_id, k.code, v_bal, (v_mov ->> 'ledger_id')::bigint) ON CONFLICT DO NOTHING;
+      v_n := v_n + 1;
+    END LOOP;
+    UPDATE public.buky_campaigns SET balance_reset_at = p_now WHERE code = k.code AND balance_reset_at IS NULL;
   END LOOP;
   RETURN v_n;
 END $$;
@@ -422,7 +445,7 @@ BEGIN
     PERFORM public.buky_campaign_compute(c.id, false, p_now);
     v_closed := v_closed + 1;
   END LOOP;
-  RETURN jsonb_build_object('created', v_created, 'closed', v_closed, 'reset', public.buky_monthly_reset_run(p_now));
+  RETURN jsonb_build_object('created', v_created, 'closed', v_closed, 'reset', public.buky_campaign_reset_run(p_now));
 END $$;
 
 -- ---------------------------------------------------------------------------
@@ -440,7 +463,8 @@ BEGIN
     'plan', v_plan,
     'balance', coalesce((SELECT balance FROM public.buky_balances WHERE user_id = v_uid), 0),
     'history_total', coalesce((SELECT found_total + gift_total FROM public.buky_balances WHERE user_id = v_uid), 0),
-    'balance_resets_on', (date_trunc('month', v_today::timestamp) + interval '1 month - 1 day')::date,
+    'balance_resets_on', (SELECT min(c.send_ends_on) FROM public.buky_campaigns c
+                          WHERE c.plan = v_plan AND NOT c.is_test AND c.balance_reset_at IS NULL AND c.send_ends_on >= v_today),
     'campaigns', coalesce((
       SELECT jsonb_agg(jsonb_build_object(
         'id', c.id, 'code', c.code, 'name', c.name, 'status', c.status,
@@ -571,6 +595,7 @@ BEGIN
       'id', c.id, 'code', c.code, 'plan', c.plan, 'name', c.name, 'status', c.status, 'is_test', c.is_test,
       'send_starts_on', c.send_starts_on, 'send_ends_on', c.send_ends_on, 'close_day', c.close_day,
       'closed_at', c.closed_at, 'published_at', c.published_at, 'sha256', c.candidates_sha256,
+      'response_days', c.response_days, 'is_custom', c.is_custom,
       'participants', (SELECT count(*) FROM public.buky_campaign_entries e WHERE e.campaign_id = c.id),
       'bukys_sent', coalesce((SELECT sum(e.total_sent) FROM public.buky_campaign_entries e WHERE e.campaign_id = c.id), 0),
       'prizes', (SELECT count(*) FROM public.buky_campaign_prizes z WHERE z.campaign_id = c.id)
@@ -630,14 +655,93 @@ BEGIN
   RETURN FOUND;
 END $$;
 
+-- Define una campaña con fechas y duración propias: crea el par Freemium + Premium con el mismo código.
+-- Reemplaza las campañas automáticas aún no abiertas y sin participantes que se crucen; rechaza otros cruces.
+CREATE OR REPLACE FUNCTION public.admin_buky_campaign_define(
+  p_name text, p_starts_on date, p_ends_on date, p_response_days integer DEFAULT NULL, p_code text DEFAULT NULL)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $$
+DECLARE
+  v_today date := (now() AT TIME ZONE public.buky_tz())::date;
+  v_code text; v_plan text; v_status text; v_ids jsonb := '[]'::jsonb; v_id uuid; o record;
+BEGIN
+  IF NOT public.is_admin() THEN RAISE EXCEPTION 'forbidden' USING ERRCODE = '42501'; END IF;
+  IF p_name IS NULL OR char_length(trim(p_name)) < 2 THEN RAISE EXCEPTION 'name_required' USING ERRCODE = '22023'; END IF;
+  IF p_starts_on IS NULL OR p_ends_on IS NULL OR p_ends_on < p_starts_on OR p_ends_on - p_starts_on + 1 > 62 THEN
+    RAISE EXCEPTION 'invalid_period' USING ERRCODE = '22023'; END IF;
+  IF p_starts_on < v_today THEN RAISE EXCEPTION 'start_in_past' USING ERRCODE = '22023'; END IF;
+  v_code := coalesce(nullif(trim(p_code), ''), 'C' || to_char(p_starts_on, 'YYYYMMDD') || '-' || to_char(p_ends_on, 'YYYYMMDD'));
+  IF EXISTS (SELECT 1 FROM public.buky_campaigns WHERE code = v_code) THEN RAISE EXCEPTION 'code_exists' USING ERRCODE = 'P0001'; END IF;
+  FOR o IN SELECT DISTINCT ON (c.code) c.code, c.is_custom, c.status,
+                  EXISTS (SELECT 1 FROM public.buky_campaign_entries e JOIN public.buky_campaigns x ON x.id = e.campaign_id WHERE x.code = c.code) AS has_entries
+           FROM public.buky_campaigns c WHERE c.send_starts_on <= p_ends_on AND c.send_ends_on >= p_starts_on ORDER BY c.code LOOP
+    IF o.is_custom OR o.status <> 'scheduled' OR o.has_entries THEN RAISE EXCEPTION 'overlaps_existing' USING ERRCODE = 'P0001'; END IF;
+    DELETE FROM public.buky_campaign_prizes WHERE campaign_id IN (SELECT id FROM public.buky_campaigns WHERE code = o.code);
+    DELETE FROM public.buky_campaigns WHERE code = o.code;
+  END LOOP;
+  v_status := CASE WHEN v_today >= p_starts_on THEN 'open' ELSE 'scheduled' END;
+  FOREACH v_plan IN ARRAY ARRAY['free', 'premium'] LOOP
+    INSERT INTO public.buky_campaigns (code, plan, name, send_starts_on, send_ends_on, close_day, status, response_days, is_custom)
+    VALUES (v_code, v_plan, trim(p_name), p_starts_on, p_ends_on, p_ends_on + 1, v_status, p_response_days, true)
+    RETURNING id INTO v_id;
+    v_ids := v_ids || to_jsonb(v_id);
+  END LOOP;
+  RETURN jsonb_build_object('code', v_code, 'status', v_status, 'campaign_ids', v_ids);
+END $$;
+
+-- Edita nombre, fechas y plazo del ganador de una campaña que aún no tiene participantes ni cierre (ambos planes).
+-- Con participantes solo se puede cambiar el nombre y el plazo.
+CREATE OR REPLACE FUNCTION public.admin_buky_campaign_update(
+  p_code text, p_name text, p_starts_on date, p_ends_on date, p_response_days integer DEFAULT NULL)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $$
+DECLARE
+  v_today date := (now() AT TIME ZONE public.buky_tz())::date; v_has boolean; v_first public.buky_campaigns%ROWTYPE; v_dates boolean;
+BEGIN
+  IF NOT public.is_admin() THEN RAISE EXCEPTION 'forbidden' USING ERRCODE = '42501'; END IF;
+  SELECT * INTO v_first FROM public.buky_campaigns WHERE code = p_code ORDER BY plan LIMIT 1;
+  IF NOT FOUND THEN RAISE EXCEPTION 'campaign_not_found' USING ERRCODE = 'P0002'; END IF;
+  IF EXISTS (SELECT 1 FROM public.buky_campaigns WHERE code = p_code AND status IN ('closing', 'closed')) THEN
+    RAISE EXCEPTION 'campaign_closed' USING ERRCODE = 'P0001'; END IF;
+  IF p_name IS NULL OR char_length(trim(p_name)) < 2 THEN RAISE EXCEPTION 'name_required' USING ERRCODE = '22023'; END IF;
+  v_dates := p_starts_on IS DISTINCT FROM v_first.send_starts_on OR p_ends_on IS DISTINCT FROM v_first.send_ends_on;
+  IF v_dates THEN
+    SELECT EXISTS (SELECT 1 FROM public.buky_campaign_entries e JOIN public.buky_campaigns x ON x.id = e.campaign_id WHERE x.code = p_code) INTO v_has;
+    IF v_has THEN RAISE EXCEPTION 'has_participants' USING ERRCODE = 'P0001'; END IF;
+    IF p_starts_on IS NULL OR p_ends_on IS NULL OR p_ends_on < p_starts_on OR p_ends_on - p_starts_on + 1 > 62 THEN
+      RAISE EXCEPTION 'invalid_period' USING ERRCODE = '22023'; END IF;
+    IF p_starts_on < v_today AND p_starts_on <> v_first.send_starts_on THEN RAISE EXCEPTION 'start_in_past' USING ERRCODE = '22023'; END IF;
+    IF EXISTS (SELECT 1 FROM public.buky_campaigns o WHERE o.code <> p_code AND o.send_starts_on <= p_ends_on AND o.send_ends_on >= p_starts_on) THEN
+      RAISE EXCEPTION 'overlaps_existing' USING ERRCODE = 'P0001'; END IF;
+    UPDATE public.buky_campaigns SET send_starts_on = p_starts_on, send_ends_on = p_ends_on, close_day = p_ends_on + 1,
+           status = CASE WHEN v_today >= p_starts_on THEN 'open' ELSE 'scheduled' END
+    WHERE code = p_code;
+  END IF;
+  UPDATE public.buky_campaigns SET name = trim(p_name), response_days = p_response_days, is_custom = true WHERE code = p_code;
+  RETURN jsonb_build_object('code', p_code, 'updated', true);
+END $$;
+
+-- Cancela una campaña sin participantes (y sus premios cargados), en ambos planes.
+CREATE OR REPLACE FUNCTION public.admin_buky_campaign_cancel(p_code text)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $$
+BEGIN
+  IF NOT public.is_admin() THEN RAISE EXCEPTION 'forbidden' USING ERRCODE = '42501'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.buky_campaigns WHERE code = p_code) THEN RAISE EXCEPTION 'campaign_not_found' USING ERRCODE = 'P0002'; END IF;
+  IF EXISTS (SELECT 1 FROM public.buky_campaigns WHERE code = p_code AND status <> 'scheduled' AND status <> 'open')
+     OR EXISTS (SELECT 1 FROM public.buky_campaign_entries e JOIN public.buky_campaigns x ON x.id = e.campaign_id WHERE x.code = p_code) THEN
+    RAISE EXCEPTION 'has_participants' USING ERRCODE = 'P0001'; END IF;
+  DELETE FROM public.buky_campaign_prizes WHERE campaign_id IN (SELECT id FROM public.buky_campaigns WHERE code = p_code);
+  DELETE FROM public.buky_campaigns WHERE code = p_code;
+  RETURN true;
+END $$;
+
 -- Aviso (campana + correo) al ganador de un premio: reutiliza el tipo "buky_raffle_won" del paso 42 (idempotente por resultado).
 CREATE OR REPLACE FUNCTION public.buky_campaign_notify_winner(p_result_id uuid, p_substitute boolean)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $$
-DECLARE r public.buky_campaign_results; c public.buky_campaigns; v_rank smallint; v_prize text; v_place text; v_days integer := public.buky_setting_num('winner_response_days', 15)::integer;
+DECLARE r public.buky_campaign_results; c public.buky_campaigns; v_rank smallint; v_prize text; v_place text; v_days integer;
 BEGIN
   SELECT * INTO r FROM public.buky_campaign_results WHERE id = p_result_id;
   IF NOT FOUND THEN RETURN; END IF;
   SELECT * INTO c FROM public.buky_campaigns WHERE id = r.campaign_id;
+  v_days := coalesce(c.response_days, public.buky_setting_num('winner_response_days', 15)::integer);
   v_rank := coalesce(r.takes_rank, r.position);
   SELECT z.title INTO v_prize FROM public.buky_campaign_prizes z
   WHERE z.campaign_id = r.campaign_id AND z.scope = r.scope AND z.city_code IS NOT DISTINCT FROM r.city_code AND z.rank = v_rank;
@@ -660,11 +764,12 @@ END $$;
 
 CREATE OR REPLACE FUNCTION public.admin_buky_campaign_publish(p_campaign_id uuid)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $$
-DECLARE v_c public.buky_campaigns%ROWTYPE; v_days integer := public.buky_setting_num('winner_response_days', 15)::integer; v_n integer;
+DECLARE v_c public.buky_campaigns%ROWTYPE; v_days integer; v_n integer;
 BEGIN
   IF NOT public.is_admin() THEN RAISE EXCEPTION 'forbidden' USING ERRCODE = '42501'; END IF;
   SELECT * INTO v_c FROM public.buky_campaigns WHERE id = p_campaign_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'campaign_not_found' USING ERRCODE = 'P0002'; END IF;
+  v_days := coalesce(v_c.response_days, public.buky_setting_num('winner_response_days', 15)::integer);
   IF v_c.status <> 'closed' THEN RAISE EXCEPTION 'campaign_not_closed' USING ERRCODE = 'P0001'; END IF;
   IF v_c.published_at IS NOT NULL THEN RETURN jsonb_build_object('published', true, 'duplicate', true); END IF;
   UPDATE public.buky_campaigns SET published_at = now() WHERE id = p_campaign_id;
@@ -683,11 +788,13 @@ CREATE OR REPLACE FUNCTION public.admin_buky_campaign_pass_prize(p_result_id uui
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $$
 DECLARE
   v_r public.buky_campaign_results%ROWTYPE; v_s public.buky_campaign_results%ROWTYPE;
-  v_rank smallint; v_days integer := public.buky_setting_num('winner_response_days', 15)::integer;
+  v_rank smallint; v_days integer;
 BEGIN
   IF NOT public.is_admin() THEN RAISE EXCEPTION 'forbidden' USING ERRCODE = '42501'; END IF;
   SELECT * INTO v_r FROM public.buky_campaign_results WHERE id = p_result_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'result_not_found' USING ERRCODE = 'P0002'; END IF;
+  v_days := coalesce((SELECT response_days FROM public.buky_campaigns WHERE id = v_r.campaign_id),
+                     public.buky_setting_num('winner_response_days', 15)::integer);
   IF NOT EXISTS (SELECT 1 FROM public.buky_campaigns WHERE id = v_r.campaign_id AND published_at IS NOT NULL) THEN
     RAISE EXCEPTION 'campaign_not_published' USING ERRCODE = 'P0001'; END IF;
   IF v_r.delivery_status IN ('forfeited', 'delivered') OR NOT ((v_r.role = 'titular' AND v_r.position <= 3) OR v_r.takes_rank IS NOT NULL) THEN
@@ -727,22 +834,26 @@ REVOKE ALL ON FUNCTION public.buky_setting_text(text, text),
   public.buky_campaign_multiplier(integer, integer), public.buky_campaign_days_done(uuid, uuid),
   public.buky_campaign_generate(timestamptz), public.buky_campaign_reassign_user(uuid),
   public.buky_users_campaign_plan_trg(), public.buky_campaign_compute(uuid, boolean, timestamptz),
-  public.buky_monthly_reset_run(timestamptz, boolean), public.buky_campaign_tick(timestamptz)
+  public.buky_campaign_reset_run(timestamptz, boolean), public.buky_campaign_tick(timestamptz)
   FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.buky_campaign_generate(timestamptz), public.buky_campaign_compute(uuid, boolean, timestamptz),
-  public.buky_monthly_reset_run(timestamptz, boolean), public.buky_campaign_tick(timestamptz),
+  public.buky_campaign_reset_run(timestamptz, boolean), public.buky_campaign_tick(timestamptz),
   public.buky_campaign_reassign_user(uuid) TO service_role;
 REVOKE ALL ON FUNCTION public.buky_campaign_send(uuid, integer, text), public.buky_campaign_current(),
   public.buky_campaign_ranking(uuid, text, integer, integer), public.buky_campaign_results_list(), public.buky_my_campaign_prizes(),
   public.admin_buky_campaigns(date), public.admin_buky_campaign_set_prize(uuid, text, integer, integer, text, text, text, text),
   public.admin_buky_campaign_delete_prize(uuid), public.admin_buky_campaign_prizes(uuid), public.admin_buky_campaign_close(uuid, boolean),
-  public.admin_buky_campaign_publish(uuid), public.admin_buky_campaign_pass_prize(uuid), public.admin_buky_campaign_results(uuid)
+  public.admin_buky_campaign_publish(uuid), public.admin_buky_campaign_pass_prize(uuid), public.admin_buky_campaign_results(uuid),
+  public.admin_buky_campaign_define(text, date, date, integer, text), public.admin_buky_campaign_update(text, text, date, date, integer),
+  public.admin_buky_campaign_cancel(text)
   FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.buky_campaign_send(uuid, integer, text), public.buky_campaign_current(),
   public.buky_campaign_ranking(uuid, text, integer, integer), public.buky_campaign_results_list(), public.buky_my_campaign_prizes(),
   public.admin_buky_campaigns(date), public.admin_buky_campaign_set_prize(uuid, text, integer, integer, text, text, text, text),
   public.admin_buky_campaign_delete_prize(uuid), public.admin_buky_campaign_prizes(uuid), public.admin_buky_campaign_close(uuid, boolean),
-  public.admin_buky_campaign_publish(uuid), public.admin_buky_campaign_pass_prize(uuid), public.admin_buky_campaign_results(uuid)
+  public.admin_buky_campaign_publish(uuid), public.admin_buky_campaign_pass_prize(uuid), public.admin_buky_campaign_results(uuid),
+  public.admin_buky_campaign_define(text, date, date, integer, text), public.admin_buky_campaign_update(text, text, date, date, integer),
+  public.admin_buky_campaign_cancel(text)
   TO authenticated, service_role;
 
 -- Calendario inicial y tick programado cada 5 minutos (hora de São Paulo dentro de las funciones).

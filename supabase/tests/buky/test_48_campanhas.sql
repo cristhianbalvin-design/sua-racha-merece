@@ -150,7 +150,7 @@ DO $$ DECLARE j jsonb; A text := '48000000-0000-0000-0000-0000000000a1'; B text 
      OR has_function_privilege('anon', 'public.admin_buky_campaign_close(uuid,boolean)', 'EXECUTE')
      OR has_function_privilege('authenticated', 'public.buky_campaign_compute(uuid,boolean,timestamptz)', 'EXECUTE')
      OR has_function_privilege('authenticated', 'public.buky_campaign_tick(timestamptz)', 'EXECUTE')
-     OR has_function_privilege('authenticated', 'public.buky_monthly_reset_run(timestamptz,boolean)', 'EXECUTE')
+     OR has_function_privilege('authenticated', 'public.buky_campaign_reset_run(timestamptz,boolean)', 'EXECUTE')
      OR has_table_privilege('authenticated', 'public.buky_campaign_entries', 'SELECT')
      OR has_table_privilege('authenticated', 'public.buky_campaign_results', 'SELECT') THEN
     RAISE EXCEPTION 'permisos demasiado abiertos'; END IF;
@@ -381,26 +381,123 @@ DO $$ DECLARE t date := (now() AT TIME ZONE public.buky_tz())::date; c uuid := '
   IF (SELECT status FROM public.buky_campaigns WHERE id = '48000000-0000-0000-0000-0000000000c2') = 'closed' THEN RAISE EXCEPTION 'una campaña de prueba se cerró sola'; END IF;
 END $$;
 
--- ---------- 11. Reseteo mensual del saldo ----------
-DO $$ DECLARE n integer; b0 integer; found0 integer; gift0 integer; u uuid := '48000000-0000-0000-0000-000000000002'; BEGIN
+-- ---------- 11. Reinicio del saldo al terminar cada campaña ----------
+DO $$ DECLARE n integer; b0 integer; found0 integer; gift0 integer; u uuid := '48000000-0000-0000-0000-000000000002'; k text := 'T48-RESET'; BEGIN
+  INSERT INTO public.buky_campaigns(code, plan, name, send_starts_on, send_ends_on, close_day, status, is_test, balance_reset_at)
+  VALUES (k, 'free', 'Reset 48', date '2030-03-01', date '2030-03-15', date '2030-03-16', 'open', false, NULL),
+         (k, 'premium', 'Reset 48', date '2030-03-01', date '2030-03-15', date '2030-03-16', 'open', false, NULL);
+  -- Las demás campañas de la prueba no deben intervenir en este reinicio
+  UPDATE public.buky_campaigns SET balance_reset_at = now() WHERE code <> k AND balance_reset_at IS NULL;
+  PERFORM public.apply_buky_movement(u, 'gift', 9, 'test', NULL, 'gift48-pre-reset', 'previo');
   SELECT balance, found_total, gift_total INTO b0, found0, gift0 FROM public.buky_balances WHERE user_id = u;
-  IF b0 <= 0 THEN RAISE EXCEPTION 'u2 debe tener saldo antes del reseteo'; END IF;
-  -- Ni otro día del mes ni antes de la hora configurada
-  IF public.buky_monthly_reset_run(timestamptz '2026-12-30 23:59:30-03') <> 0 THEN RAISE EXCEPTION 'reseteó fuera del último día'; END IF;
-  IF public.buky_monthly_reset_run(timestamptz '2026-12-31 20:00:00-03') <> 0 THEN RAISE EXCEPTION 'reseteó antes de la hora'; END IF;
-  n := public.buky_monthly_reset_run(timestamptz '2026-12-31 23:59:30-03');
-  IF n < 1 THEN RAISE EXCEPTION 'no reseteó a nadie'; END IF;
+  IF b0 <= 0 THEN RAISE EXCEPTION 'u2 debe tener saldo antes del reinicio'; END IF;
+  -- Ni antes del último día de envío ni antes de la hora configurada
+  IF public.buky_campaign_reset_run(timestamptz '2030-03-14 23:59:30-03') <> 0 THEN RAISE EXCEPTION 'reinició antes del último día'; END IF;
+  IF public.buky_campaign_reset_run(timestamptz '2030-03-15 20:00:00-03') <> 0 THEN RAISE EXCEPTION 'reinició antes de la hora'; END IF;
+  n := public.buky_campaign_reset_run(timestamptz '2030-03-15 23:59:30-03');
+  IF n < 1 THEN RAISE EXCEPTION 'no reinició a nadie'; END IF;
   IF (SELECT balance FROM public.buky_balances WHERE user_id = u) <> 0 THEN RAISE EXCEPTION 'el saldo debe quedar en 0'; END IF;
   IF (SELECT found_total + gift_total FROM public.buky_balances WHERE user_id = u) <> found0 + gift0 THEN RAISE EXCEPTION 'el histórico no debe cambiar'; END IF;
-  IF (SELECT amount FROM public.buky_monthly_resets WHERE user_id = u AND month = date '2026-12-01') <> b0 THEN RAISE EXCEPTION 'registro del reseteo'; END IF;
-  IF NOT EXISTS (SELECT 1 FROM public.buky_ledger WHERE user_id = u AND ref_type = 'month_reset' AND amount = -b0 AND note = 'Zerados · fim de dezembro') THEN RAISE EXCEPTION 'movimiento de reseteo'; END IF;
-  -- Idempotente
-  IF public.buky_monthly_reset_run(timestamptz '2026-12-31 23:59:45-03') <> 0 THEN RAISE EXCEPTION 'reseteo duplicado'; END IF;
-  -- Un movimiento posterior al reseteo del mes queda hasta el reseteo del mes siguiente (una vez por usuario y mes)
+  IF (SELECT amount FROM public.buky_campaign_resets WHERE user_id = u AND code = k) <> b0 THEN RAISE EXCEPTION 'registro del reinicio'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.buky_ledger WHERE user_id = u AND ref_type = 'campaign_reset' AND amount = -b0 AND note = 'Zerados · fim da campanha Reset 48') THEN RAISE EXCEPTION 'movimiento de reinicio'; END IF;
+  IF EXISTS (SELECT 1 FROM public.buky_campaigns WHERE code = k AND balance_reset_at IS NULL) THEN RAISE EXCEPTION 'la campaña debe quedar marcada como reiniciada'; END IF;
+  -- Idempotente: una campaña reinicia una sola vez; lo ganado después queda para la siguiente
+  IF public.buky_campaign_reset_run(timestamptz '2030-03-15 23:59:45-03') <> 0 THEN RAISE EXCEPTION 'reinicio duplicado'; END IF;
   PERFORM public.apply_buky_movement(u, 'gift', 4, 'test', NULL, 'gift48-late', 'tarde');
-  IF public.buky_monthly_reset_run(timestamptz '2026-12-31 23:59:50-03') <> 0 OR (SELECT balance FROM public.buky_balances WHERE user_id = u) <> 4 THEN RAISE EXCEPTION 'un mes no se resetea dos veces'; END IF;
-  n := public.buky_monthly_reset_run(timestamptz '2027-01-31 23:59:30-03');
-  IF n < 1 OR (SELECT balance FROM public.buky_balances WHERE user_id = u) <> 0 THEN RAISE EXCEPTION 'reseteo del mes siguiente: n=%, balance=%', n, (SELECT balance FROM public.buky_balances WHERE user_id = u); END IF;
+  IF public.buky_campaign_reset_run(timestamptz '2030-03-16 10:00:00-03') <> 0 OR (SELECT balance FROM public.buky_balances WHERE user_id = u) <> 4 THEN RAISE EXCEPTION 'un reinicio no se repite'; END IF;
+  -- Una campaña de prueba (is_test) no reinicia saldos
+  INSERT INTO public.buky_campaigns(code, plan, name, send_starts_on, send_ends_on, close_day, status, is_test)
+  VALUES ('T48-RESET-TEST', 'free', 'Reset test', date '2030-04-01', date '2030-04-10', date '2030-04-11', 'open', true);
+  IF public.buky_campaign_reset_run(timestamptz '2030-04-12 10:00:00-03') <> 0 OR (SELECT balance FROM public.buky_balances WHERE user_id = u) <> 4 THEN RAISE EXCEPTION 'is_test no debe reiniciar'; END IF;
+  -- Siguiente campaña: reinicia lo acumulado
+  INSERT INTO public.buky_campaigns(code, plan, name, send_starts_on, send_ends_on, close_day, status, is_test)
+  VALUES ('T48-RESET2', 'free', 'Reset 48 B', date '2030-03-16', date '2030-03-30', date '2030-03-31', 'open', false);
+  n := public.buky_campaign_reset_run(timestamptz '2030-03-30 23:59:30-03');
+  IF n < 1 OR (SELECT balance FROM public.buky_balances WHERE user_id = u) <> 0 THEN RAISE EXCEPTION 'reinicio de la campaña siguiente: n=%, balance=%', n, (SELECT balance FROM public.buky_balances WHERE user_id = u); END IF;
+  -- El tick programado también reinicia (campaña ya terminada, sin reinicio previo)
+  PERFORM public.apply_buky_movement(u, 'gift', 3, 'test', NULL, 'gift48-tick', 'tick');
+  INSERT INTO public.buky_campaigns(code, plan, name, send_starts_on, send_ends_on, close_day, status, is_test)
+  VALUES ('T48-RESET3', 'free', 'Reset 48 C', date '2030-05-01', date '2030-05-14', date '2030-05-15', 'open', false);
+  PERFORM public.buky_campaign_tick(timestamptz '2030-05-14 23:59:40-03');
+  IF (SELECT balance FROM public.buky_balances WHERE user_id = u) <> 0 THEN RAISE EXCEPTION 'el tick debe reiniciar el saldo'; END IF;
+END $$;
+
+-- ---------- 12. Campañas definidas por el admin ----------
+-- Cada llamada del admin va con el rol authenticated; las comprobaciones, como postgres.
+CREATE FUNCTION pg_temp.as_admin() RETURNS void LANGUAGE sql AS $f$ SELECT 1 $f$;
+DELETE FROM public.buky_campaign_prizes; DELETE FROM public.buky_campaign_results; DELETE FROM public.buky_campaign_sends;
+DELETE FROM public.buky_campaign_entries; DELETE FROM public.buky_campaigns;
+SELECT public.buky_campaign_generate();
+
+SELECT set_config('request.jwt.claim.sub', '48000000-0000-0000-0000-000000000001', true);
+SET LOCAL ROLE authenticated;
+DO $$ DECLARE t date := (now() AT TIME ZONE public.buky_tz())::date; BEGIN
+  BEGIN PERFORM public.admin_buky_campaign_define('X', t + 1, t + 15); RAISE EXCEPTION 'un atleta pudo definir campañas';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+END $$;
+RESET ROLE;
+
+SELECT set_config('request.jwt.claim.sub', '48000000-0000-0000-0000-000000000099', true);
+SET LOCAL ROLE authenticated;
+CREATE TEMP TABLE t48_def AS SELECT public.admin_buky_campaign_define('Campanha Especial', ((now() AT TIME ZONE public.buky_tz())::date) + 100, ((now() AT TIME ZONE public.buky_tz())::date) + 119, 7) AS j;
+RESET ROLE;
+GRANT ALL ON t48_def TO PUBLIC;
+
+DO $$ DECLARE t date := (now() AT TIME ZONE public.buky_tz())::date; c text := (SELECT j ->> 'code' FROM t48_def); BEGIN
+  IF (SELECT count(*) FROM public.buky_campaigns WHERE code = c) <> 2 THEN RAISE EXCEPTION 'debe crear el par free + premium'; END IF;
+  IF EXISTS (SELECT 1 FROM public.buky_campaigns WHERE code = c AND (close_day <> send_ends_on + 1 OR NOT is_custom OR response_days <> 7 OR status <> 'scheduled')) THEN RAISE EXCEPTION 'campos de la campaña definida'; END IF;
+  IF (SELECT send_ends_on - send_starts_on + 1 FROM public.buky_campaigns WHERE code = c AND plan = 'free') <> 20 THEN RAISE EXCEPTION 'duración personalizada'; END IF;
+  -- Las automáticas que se cruzaban se reemplazaron y generate no las vuelve a crear
+  IF EXISTS (SELECT 1 FROM public.buky_campaigns WHERE code <> c AND send_starts_on <= t + 119 AND send_ends_on >= t + 100) THEN RAISE EXCEPTION 'una automática se cruza con la definida'; END IF;
+  PERFORM public.buky_campaign_generate(((t + 100)::timestamp AT TIME ZONE 'America/Sao_Paulo') + interval '12 hours');
+  IF EXISTS (SELECT 1 FROM public.buky_campaigns WHERE code <> c AND send_starts_on <= t + 119 AND send_ends_on >= t + 100) THEN RAISE EXCEPTION 'generate pisó la campaña definida'; END IF;
+END $$;
+
+SET LOCAL ROLE authenticated;
+DO $$ DECLARE t date := (now() AT TIME ZONE public.buky_tz())::date; BEGIN
+  BEGIN PERFORM public.admin_buky_campaign_define('Mala', t + 200, t + 190); RAISE EXCEPTION 'aceptó un período invertido';
+  EXCEPTION WHEN sqlstate '22023' THEN NULL; END;
+  BEGIN PERFORM public.admin_buky_campaign_define('Larga', t + 200, t + 300); RAISE EXCEPTION 'aceptó más de 62 días';
+  EXCEPTION WHEN sqlstate '22023' THEN NULL; END;
+  BEGIN PERFORM public.admin_buky_campaign_define('Pasada', t - 3, t + 3); RAISE EXCEPTION 'aceptó un inicio pasado';
+  EXCEPTION WHEN sqlstate '22023' THEN NULL; END;
+  BEGIN PERFORM public.admin_buky_campaign_define('Cruce', t + 110, t + 130); RAISE EXCEPTION 'aceptó un cruce con otra definida';
+  EXCEPTION WHEN sqlstate 'P0001' THEN NULL; END;
+END $$;
+SELECT public.admin_buky_campaign_update((SELECT j ->> 'code' FROM t48_def), 'Campanha Especial II', ((now() AT TIME ZONE public.buky_tz())::date) + 100, ((now() AT TIME ZONE public.buky_tz())::date) + 114, NULL);
+RESET ROLE;
+
+DO $$ DECLARE t date := (now() AT TIME ZONE public.buky_tz())::date; c text := (SELECT j ->> 'code' FROM t48_def); BEGIN
+  IF (SELECT send_ends_on FROM public.buky_campaigns WHERE code = c AND plan = 'premium') <> t + 114 OR (SELECT close_day FROM public.buky_campaigns WHERE code = c AND plan = 'premium') <> t + 115 THEN RAISE EXCEPTION 'update de fechas'; END IF;
+  IF (SELECT response_days FROM public.buky_campaigns WHERE code = c AND plan = 'free') IS NOT NULL THEN RAISE EXCEPTION 'update de plazo a NULL'; END IF;
+  INSERT INTO public.buky_campaign_entries(campaign_id, user_id, total_sent, sends_count, city_code, plan, first_sent_at)
+  SELECT id, '48000000-0000-0000-0000-000000000001', 5, 1, 1100015, 'free', now() FROM public.buky_campaigns WHERE code = c AND plan = 'free';
+END $$;
+
+SET LOCAL ROLE authenticated;
+DO $$ DECLARE t date := (now() AT TIME ZONE public.buky_tz())::date; c text := (SELECT j ->> 'code' FROM t48_def); j jsonb; BEGIN
+  BEGIN PERFORM public.admin_buky_campaign_update(c, 'Campanha Especial II', t + 100, t + 118, NULL); RAISE EXCEPTION 'cambió fechas con participantes';
+  EXCEPTION WHEN sqlstate 'P0001' THEN NULL; END;
+  PERFORM public.admin_buky_campaign_update(c, 'Nome novo', t + 100, t + 114, 12);
+  BEGIN PERFORM public.admin_buky_campaign_cancel(c); RAISE EXCEPTION 'canceló con participantes';
+  EXCEPTION WHEN sqlstate 'P0001' THEN NULL; END;
+  j := public.admin_buky_campaign_define('Efímera', t + 300, t + 310);
+  IF NOT public.admin_buky_campaign_cancel(j ->> 'code') THEN RAISE EXCEPTION 'cancelar'; END IF;
+  -- Cruza con una automática ya abierta: se rechaza
+  BEGIN PERFORM public.admin_buky_campaign_define('Abierta', t, t + 9); RAISE EXCEPTION 'pisó una campaña abierta';
+  EXCEPTION WHEN sqlstate 'P0001' THEN NULL; END;
+END $$;
+RESET ROLE;
+DELETE FROM public.buky_campaigns WHERE NOT is_custom;
+SET LOCAL ROLE authenticated;
+DO $$ DECLARE t date := (now() AT TIME ZONE public.buky_tz())::date; BEGIN
+  IF (public.admin_buky_campaign_define('Abierta', t, t + 9)) ->> 'status' <> 'open' THEN RAISE EXCEPTION 'debe nacer abierta'; END IF;
+END $$;
+RESET ROLE;
+
+DO $$ DECLARE c text := (SELECT j ->> 'code' FROM t48_def); BEGIN
+  IF (SELECT name || response_days FROM public.buky_campaigns WHERE code = c AND plan = 'free') <> 'Nome novo12' THEN RAISE EXCEPTION 'cambio de nombre y plazo con participantes'; END IF;
+  IF EXISTS (SELECT 1 FROM public.buky_campaigns WHERE name = 'Efímera') THEN RAISE EXCEPTION 'la cancelada sigue existiendo'; END IF;
 END $$;
 
 ROLLBACK;
