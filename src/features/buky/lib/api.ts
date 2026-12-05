@@ -782,3 +782,49 @@ export async function getCampaignPrizes(): Promise<CampaignPrize[]> {
   if (error) throw error;
   return (data ?? []) as unknown as CampaignPrize[];
 }
+
+
+// Cupones gratuitos de parceiros: las restricciones se comprueban en el servidor.
+export type PartnerCouponKind = "physical" | "digital";
+export interface PartnerCouponDownload { id: string; code: string; token: string; expires_at: string }
+export interface PartnerCoupon {
+  id: string; title: string; description: string | null; benefit: string | null; image_url: string | null;
+  kind: PartnerCouponKind; city_code: number | null; valid_until: string | null; redeem_instructions: string | null;
+  sponsor: { id: string; name: string; logo_url: string | null; instagram: string | null; website: string | null };
+  monthly_limit: number; used_this_month: number; stock_left: number | null; can_download: boolean;
+  active_download: PartnerCouponDownload | null;
+}
+export interface MyPartnerCoupon extends PartnerCouponDownload {
+  downloaded_at: string; redeemed_at: string | null; status: "active" | "redeemed" | "expired";
+  coupon: { id: string; title: string; benefit: string | null; kind: PartnerCouponKind; image_url: string | null; redeem_instructions: string | null; sponsor_name: string; sponsor_logo: string | null };
+}
+export interface PartnerCouponLookup {
+  status: "not_found" | "valid" | "expired" | "redeemed"; download_id?: string;
+  prize?: { title: string; benefit: string; kind: PartnerCouponKind }; athlete_short_name?: string;
+  expires_at?: string; redeemed_at?: string | null;
+}
+export async function getPartnerCouponCatalog(kind: PartnerCouponKind | null): Promise<PartnerCoupon[]> {
+  const { data, error } = await supabase.rpc("buky_coupon_catalog", { p_kind: kind });
+  if (error) throw error;
+  return (data ?? []) as PartnerCoupon[];
+}
+export async function downloadPartnerCoupon(couponId: string): Promise<{ duplicate: boolean; download: PartnerCouponDownload }> {
+  const { data, error } = await supabase.rpc("buky_coupon_download", { p_coupon_id: couponId });
+  if (error) throw error;
+  return data as { duplicate: boolean; download: PartnerCouponDownload };
+}
+export async function getMyPartnerCoupons(): Promise<MyPartnerCoupon[]> {
+  const { data, error } = await supabase.rpc("buky_my_coupon_downloads");
+  if (error) throw error;
+  return (data ?? []) as MyPartnerCoupon[];
+}
+export async function lookupPartnerCoupon(value: string): Promise<PartnerCouponLookup> {
+  const { data, error } = await supabase.rpc("buky_partner_coupon_lookup", { p_value: value });
+  if (error) throw error;
+  return data as PartnerCouponLookup;
+}
+export async function redeemPartnerCoupon(id: string, channel: "qr" | "code"): Promise<{ download_id: string; redeemed_at: string }> {
+  const { data, error } = await supabase.rpc("buky_partner_coupon_redeem", { p_download_id: id, p_channel: channel });
+  if (error) throw error;
+  return data as { download_id: string; redeemed_at: string };
+}

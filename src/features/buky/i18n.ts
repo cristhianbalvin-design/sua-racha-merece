@@ -3,6 +3,18 @@
  * Centralizados para que el cliente los revise en un solo lugar.
  */
 export const pt = {
+  cuponsParceiros: {
+    titulo: "Cupons de parceiros", subtitulo: "Benefícios grátis para você", fisicos: "Físicos", digitais: "Digitais",
+    baixar: "BAIXAR CUPOM", ver: "VER CUPOM", meus: "Meus cupons", vazio: "Nenhum cupom disponível no momento.",
+    historicoVazio: "Você ainda não baixou cupons.", carregar: "Carregando…", erroCarregar: "Não foi possível carregar os cupons.",
+    validade: "Válido até", semValidade: "Sem data de término", estoque: (n: number) => `Estoque: ${n}`,
+    limite: (n: number) => `Restam ${n} neste mês`, indisponivel: "Cupom indisponível no momento.",
+    esgotado: "Estoque esgotado.", limiteAtingido: "Limite mensal atingido.", vigente: "Vigente", resgatado: "Resgatado", vencido: "Vencido",
+    expira: "Tempo restante", instrucoes: "Como usar", fechar: "Fechar", qrAlt: "QR code para validação do cupom",
+    semInstrucoes: "Apresente o código ou QR code ao parceiro.", qrErro: "Não foi possível gerar o QR code. Apresente o código ao parceiro.",
+    erros: { authentication_required: "Entre na sua conta para baixar o cupom.", coupon_not_found: "Cupom não encontrado.", coupon_unavailable: "Cupom indisponível no momento.", coupon_other_city: "Este cupom não está disponível na sua cidade.", monthly_limit_reached: "Limite mensal atingido.", out_of_stock: "Estoque esgotado.", code_generation_failed: "Não foi possível gerar o código. Tente novamente.", not_member: "Sua conta não tem acesso a este parceiro.", not_found: "Cupom não encontrado.", already_redeemed: "Este cupom já foi usado.", expired: "O prazo deste cupom expirou." },
+    erroGenerico: "Não foi possível concluir a operação. Tente novamente.",
+  },
   adminCampanhas: {
     erros: {
       forbidden: "Voc? n?o tem permiss?o para esta a??o.",

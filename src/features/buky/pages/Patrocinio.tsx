@@ -93,6 +93,8 @@ export default function Patrocinio() {
         </button>
       )}
 
+      <button type="button" className="buky-btn mt-4" onClick={() => navigate("/app/cupons-parceiros")}>{pt.cuponsParceiros.titulo} <ArrowUpRight size={18} /></button>
+
       <Sheet open={choose} onClose={() => setChoose(false)} label={pt.patrocinio.escolha}>
         <p className="buky-label mb-3 text-[var(--buky-muted)]">{pt.patrocinio.escolha}</p>
         <ul className="-mx-2 max-h-[55svh] overflow-auto">

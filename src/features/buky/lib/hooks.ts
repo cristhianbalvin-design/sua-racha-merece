@@ -268,3 +268,28 @@ export function useSendToCampaign() {
     void qc.invalidateQueries({ queryKey: qk.summary });
   } });
 }
+
+
+export function usePartnerCouponCatalog(kind: api.PartnerCouponKind | null) {
+  const { user } = useAuth();
+  return useQuery({ queryKey: ["buky", "partner-coupon-catalog", user?.id, kind], queryFn: () => api.getPartnerCouponCatalog(kind), enabled: Boolean(user), staleTime: 15_000, refetchInterval: 30_000 });
+}
+export function useMyPartnerCoupons() {
+  const { user } = useAuth();
+  return useQuery({ queryKey: ["buky", "my-partner-coupons", user?.id], queryFn: api.getMyPartnerCoupons, enabled: Boolean(user), staleTime: 15_000, refetchInterval: 30_000 });
+}
+export function useDownloadPartnerCoupon() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: api.downloadPartnerCoupon, onSuccess: async () => {
+    await Promise.all([qc.invalidateQueries({ queryKey: ["buky", "partner-coupon-catalog"] }), qc.invalidateQueries({ queryKey: ["buky", "my-partner-coupons"] })]);
+  } });
+}
+export function usePartnerCouponLookup() {
+  return useMutation({ mutationFn: api.lookupPartnerCoupon });
+}
+export function usePartnerCouponRedeem() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: ({ id, channel }: { id: string; channel: "qr" | "code" }) => api.redeemPartnerCoupon(id, channel), onSuccess: async () => {
+    await Promise.all([qc.invalidateQueries({ queryKey: ["buky", "partner-coupon-catalog"] }), qc.invalidateQueries({ queryKey: ["buky", "my-partner-coupons"] })]);
+  } });
+}

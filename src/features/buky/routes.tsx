@@ -11,6 +11,7 @@ const Bolsa = lazy(() => import("./pages/Bolsa"));
 const Campanhas = lazy(() => import("./pages/Campanhas"));
 const Ranking = lazy(() => import("./pages/Ranking"));
 const Fotos = lazy(() => import("./pages/Fotos"));
+const CuponsParceiros = lazy(() => import("./pages/CuponsParceiros"));
 const Patrocinio = lazy(() => import("./pages/Patrocinio"));
 const Campanha = lazy(() => import("./pages/Campanha"));
 const Avisos = lazy(() => import("./pages/Avisos"));
@@ -146,6 +147,7 @@ export const bukyRoutes = (
           </S>
         }
       />
+      <Route path="cupons-parceiros" element={<S><CuponsParceiros /></S>} />
       <Route
         path="patrocinio/:id"
         element={
