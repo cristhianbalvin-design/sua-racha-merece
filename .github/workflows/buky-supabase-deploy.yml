@@ -21,6 +21,10 @@ on:
         description: "Aplicar solo el paso SQL 48 (campañas)"
         type: boolean
         default: false
+      sql_cupons:
+        description: "Aplicar solo el paso SQL 49 (cupones de parceiros)"
+        type: boolean
+        default: false
       datos_prueba:
         description: "Cargar los datos de prueba de Niterói ([TESTE])"
         type: boolean
@@ -118,6 +122,16 @@ jobs:
         run: |
           set -e
           f=supabase/manual-sql/buky/48_campanhas.sql
+          psql "$DB" -q -v ON_ERROR_STOP=1 -f "$f" >/dev/null
+          echo "::notice title=SQL aplicado::$(basename "$f") · sha256 $(sha256sum "$f" | cut -c1-12)"
+
+      - name: Aplicar paso SQL 49 (cupones de parceiros)
+        if: inputs.sql_cupons
+        env:
+          DB: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -e
+          f=supabase/manual-sql/buky/49_cupons_parceiros.sql
           psql "$DB" -q -v ON_ERROR_STOP=1 -f "$f" >/dev/null
           echo "::notice title=SQL aplicado::$(basename "$f") · sha256 $(sha256sum "$f" | cut -c1-12)"
 
