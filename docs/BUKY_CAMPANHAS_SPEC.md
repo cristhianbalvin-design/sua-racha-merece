@@ -110,3 +110,17 @@ Los datos de sorteos existentes (14 períodos, 11 envíos, 28 resultados, todos 
 | G6 | Retirar el lenguaje de sorteo: textos, tipos de aviso, correos, web 3buk.com (Regulamento, `/app/sorteios` → `/app/campanhas`), reglamento de campaña |
 
 Orden: G1 primero. G2 y G3 pueden ir en paralelo cuando G1 esté probado.
+
+---
+
+## Decisiones finales del cliente (05/12/2026) — prevalecen sobre lo anterior
+
+1. **Reinicio del saldo:** al terminar cada campaña (no a fin de mes). Un reinicio por usuario y campaña (`buky_campaign_resets`), movimiento `adjust` con `ref_type = 'campaign_reset'`; el histórico no baja. Los Bukys ganados después quedan para la campaña siguiente.
+2. **Campañas:** duración normal de 15 días (calendario automático por defecto, `campaign_auto_generate`). El admin define campañas con fechas y duración propias (`admin_buky_campaign_define/update/cancel`), con plazo de respuesta del ganador por campaña (`response_days`; vacío = ajuste `winner_response_days`). Una definida reemplaza las automáticas aún no abiertas y sin participantes que se crucen.
+3. **Premios por ciudad:** los carga el admin; las ciudades sin premios tienen ranking local y nacional pero no premios locales (`campaign_city_prizes_mode = only_with_prizes`). Físicos o digitales.
+4. **Límites diarios:** Freemium 1 entrenamiento y 12 Bukys/día; Premium 3 entrenamientos y 21 Bukys/día. El treino livre cuenta como día cumplido.
+5. **Video del Patrocínio 3buk:** máx. 60 s, grabado en el momento con la cámara de la app (sin galería); pregunta aleatoria de un banco administrable (`buky_sponsorship_questions`), la misma durante la edición; hasta 3 grabaciones (contadas por el servidor), se revisan en el celular y se envía un solo video definitivo; solo el admin lo ve (el atleta no puede leer el bucket). Sin límite de MB: la app comprime (~1,5 Mbps, 720p); el bucket tiene solo un tope técnico (`sponsor3buk_video_max_mb` = 50).
+6. **Premios Premium:** el admin los define por campaña y posición, distintos de los Freemium (una campaña por plan).
+7. **Desempate:** más días cumplidos; luego, quien envió primero.
+8. **Premium:** suscripción anual R$ 50, 12 meses desde el pago; pago y activación manuales por correo (contato@3buk.com).
+9. Se mantienen: Freemium→Premium mueve los envíos; plazo del ganador configurable; canje de cupones validado en el portal de proveedores.
