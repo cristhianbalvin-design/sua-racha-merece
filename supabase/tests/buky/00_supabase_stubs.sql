@@ -56,7 +56,8 @@ CREATE POLICY "Users can update own profile" ON public.users FOR UPDATE TO authe
   USING ((SELECT auth.uid()) = id) WITH CHECK ((SELECT auth.uid()) = id);
 
 -- Campañas de patrocinio de 3BUK (solo lo que usa el paso 26)
-CREATE TABLE public.campaigns (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text, prize text, city text,
+CREATE TABLE public.campaigns (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text, sport text, prize text, city text,
+  start_date date, end_date date,
   status text, is_hidden boolean DEFAULT false, created_at timestamptz DEFAULT now());
 CREATE TABLE public.participations (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid, campaign_id uuid,
   status text, photo_url text, created_at timestamptz DEFAULT now());
@@ -67,7 +68,7 @@ ALTER TABLE public.participations ENABLE ROW LEVEL SECURITY;
 CREATE TABLE public.payments (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid, provider text, provider_payment_id text,
   preference_id text, product text, amount_cents integer CHECK (amount_cents > 0), currency text DEFAULT 'BRL', status text,
   created_at timestamptz DEFAULT now(), approved_at timestamptz, premium_applied_at timestamptz, premium_revoked_at timestamptz);
-CREATE TABLE public.event_photos (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), status text DEFAULT 'published', image_url text);
+CREATE TABLE public.event_photos (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), status text DEFAULT 'published', image_url text, embedding text);
 CREATE TABLE public.photo_downloads (id bigserial PRIMARY KEY, user_id uuid, event_photo_id uuid,
   first_downloaded_at timestamptz DEFAULT now(), last_downloaded_at timestamptz DEFAULT now(),
   download_count integer DEFAULT 1 CHECK (download_count >= 1), UNIQUE (user_id, event_photo_id));
