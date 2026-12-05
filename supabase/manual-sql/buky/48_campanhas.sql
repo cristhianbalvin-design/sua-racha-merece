@@ -22,7 +22,7 @@ INSERT INTO public.app_settings (key, value, description) VALUES
  ('free_training_counts_as_day', 'true'::jsonb, 'El treino livre cuenta como día cumplido'),
  ('winner_response_days', '15'::jsonb, 'Días que tiene un ganador para responder antes de pasar el premio al suplente'),
  ('sponsor3buk_video_max_seconds', '60'::jsonb, 'Patrocínio 3buk: duración máxima del video'),
- ('sponsor3buk_video_max_mb', '100'::jsonb, 'Patrocínio 3buk: tamaño máximo del video')
+ ('sponsor3buk_video_max_mb', '50'::jsonb, 'Patrocínio 3buk: tope técnico del archivo de video en MB (el cliente no fijó límite; la app comprime)')
 ON CONFLICT (key) DO NOTHING;
 -- Premium pasa de 1 a 3 entrenamientos por día (el paso 36 lo dejó en 1). Solo si sigue en ese valor.
 UPDATE public.app_settings SET value = '3'::jsonb
