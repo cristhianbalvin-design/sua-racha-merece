@@ -309,6 +309,9 @@ END $$;
 DO $$ DECLARE A text := '48000000-0000-0000-0000-0000000000a1'; j jsonb; v_id uuid; v_u3 uuid; v_u4 uuid; v_u9 uuid; v_u1 uuid; BEGIN
   PERFORM set_config('request.jwt.claim.sub', '48000000-0000-0000-0000-000000000099', true);
   IF NOT (public.admin_buky_campaign_publish(A::uuid)->>'duplicate')::boolean THEN RAISE EXCEPTION 'publicar dos veces debe ser idempotente'; END IF;
+  IF (SELECT count(*) FROM public.notifications WHERE type = 'buky_raffle_won' AND user_id::text LIKE '48000000%' AND title LIKE 'Você ficou em %') <> 5 THEN RAISE EXCEPTION 'avisos a los ganadores'; END IF;
+  IF EXISTS (SELECT 1 FROM public.notifications WHERE type = 'buky_raffle_won' AND user_id::text LIKE '48000000%' AND (title ~* 'sorteio' OR message ~* 'sorteio')) THEN RAISE EXCEPTION 'aviso con lenguaje de sorteo'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.notifications WHERE user_id = '48000000-0000-0000-0000-000000000003' AND title = 'Você ficou em 1º no Brasil! 🎉' AND message ~ 'Kit Brasil 1') THEN RAISE EXCEPTION 'texto del aviso'; END IF;
   -- Plazo de respuesta solo para titulares con premio: brasil 1-3 (3) + ciudad 1-2 (2)
   IF (SELECT count(*) FROM public.buky_campaign_results WHERE campaign_id = A::uuid AND response_deadline IS NOT NULL) <> 5 THEN RAISE EXCEPTION 'plazos de respuesta'; END IF;
   IF (SELECT max(response_deadline) FROM public.buky_campaign_results WHERE campaign_id = A::uuid) < now() + interval '14 days' THEN RAISE EXCEPTION 'plazo de 15 días'; END IF;
@@ -333,6 +336,7 @@ DO $$ DECLARE A text := '48000000-0000-0000-0000-0000000000a1'; j jsonb; v_id uu
   j := public.admin_buky_campaign_pass_prize(v_u3);
   IF (j->>'rank')::int <> 1 OR (j->>'to_result_id')::uuid <> v_u4 THEN RAISE EXCEPTION 'pasar a u4: %', j; END IF;
   IF (SELECT delivery_status FROM public.buky_campaign_results WHERE id = v_u3) <> 'forfeited' THEN RAISE EXCEPTION 'u3 debe quedar sin premio'; END IF;
+  IF (SELECT count(*) FROM public.notifications WHERE user_id = '48000000-0000-0000-0000-000000000004' AND title = 'O prêmio da campanha passou para você! 🎉') <> 1 THEN RAISE EXCEPTION 'aviso al suplente'; END IF;
   PERFORM set_config('request.jwt.claim.sub', '48000000-0000-0000-0000-000000000004', true);
   j := public.buky_my_campaign_prizes();
   IF jsonb_array_length(j) <> 1 OR NOT (j->0->>'substitute')::boolean OR (j->0->>'rank')::int <> 1 THEN RAISE EXCEPTION 'u4 recibe el premio 1: %', j; END IF;

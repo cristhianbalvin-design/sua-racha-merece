@@ -630,6 +630,26 @@ BEGIN
   RETURN FOUND;
 END $$;
 
+-- Aviso (campana + correo) al ganador de un premio: reutiliza el tipo "buky_raffle_won" del paso 42 (idempotente por resultado).
+CREATE OR REPLACE FUNCTION public.buky_campaign_notify_winner(p_result_id uuid, p_substitute boolean)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $$
+DECLARE r public.buky_campaign_results; c public.buky_campaigns; v_rank smallint; v_prize text; v_place text; v_days integer := public.buky_setting_num('winner_response_days', 15)::integer;
+BEGIN
+  SELECT * INTO r FROM public.buky_campaign_results WHERE id = p_result_id;
+  IF NOT FOUND THEN RETURN; END IF;
+  SELECT * INTO c FROM public.buky_campaigns WHERE id = r.campaign_id;
+  v_rank := coalesce(r.takes_rank, r.position);
+  SELECT z.title INTO v_prize FROM public.buky_campaign_prizes z
+  WHERE z.campaign_id = r.campaign_id AND z.scope = r.scope AND z.city_code IS NOT DISTINCT FROM r.city_code AND z.rank = v_rank;
+  IF v_prize IS NULL THEN RETURN; END IF;
+  v_place := CASE WHEN r.scope = 'brasil' THEN 'no Brasil'
+                  ELSE 'em ' || coalesce((SELECT name FROM public.br_cities WHERE code = r.city_code), 'sua cidade') END;
+  PERFORM public.notify_event(r.user_id, 'buky_raffle_won', 'campaign-win:' || r.id::text,
+    CASE WHEN p_substitute THEN 'O prêmio da campanha passou para você! 🎉' ELSE 'Você ficou em ' || v_rank || 'º ' || v_place || '! 🎉' END,
+    CASE WHEN p_substitute THEN 'O prêmio "' || v_prize || '" da campanha ' || c.name || ' agora é seu (' || v_rank || 'º lugar ' || v_place || '). Abra o app e responda em até ' || v_days || ' dias.'
+         ELSE 'Parabéns! Você conquistou o prêmio "' || v_prize || '" na campanha ' || c.name || '. Abra o app para ver os detalhes e responder em até ' || v_days || ' dias.' END);
+END $$;
+
 -- «Cerrar y calcular»: cierra antes de tiempo (p_force) o en el día de cierre. Idempotente.
 CREATE OR REPLACE FUNCTION public.admin_buky_campaign_close(p_campaign_id uuid, p_force boolean DEFAULT true)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $$
@@ -653,6 +673,8 @@ BEGIN
     AND EXISTS (SELECT 1 FROM public.buky_campaign_prizes z WHERE z.campaign_id = r.campaign_id AND z.scope = r.scope
                 AND z.city_code IS NOT DISTINCT FROM r.city_code AND z.rank = r.position);
   GET DIAGNOSTICS v_n = ROW_COUNT;
+  PERFORM public.buky_campaign_notify_winner(r.id, false) FROM public.buky_campaign_results r
+   WHERE r.campaign_id = p_campaign_id AND r.response_deadline IS NOT NULL;
   RETURN jsonb_build_object('published', true, 'duplicate', false, 'winners', v_n);
 END $$;
 
@@ -678,6 +700,7 @@ BEGIN
   UPDATE public.buky_campaign_results SET delivery_status = 'forfeited' WHERE id = v_r.id;
   UPDATE public.buky_campaign_results SET takes_rank = v_rank, passed_from = v_r.id,
          response_deadline = now() + make_interval(days => v_days) WHERE id = v_s.id;
+  PERFORM public.buky_campaign_notify_winner(v_s.id, true);
   RETURN jsonb_build_object('passed', true, 'rank', v_rank, 'from_result_id', v_r.id, 'to_result_id', v_s.id, 'to_user_id', v_s.user_id);
 END $$;
 
@@ -698,6 +721,7 @@ END $$;
 -- ---------------------------------------------------------------------------
 -- Permisos: internas solo service_role; atleta y admin por RPC (el admin se valida dentro)
 -- ---------------------------------------------------------------------------
+REVOKE ALL ON FUNCTION public.buky_campaign_notify_winner(uuid, boolean) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.buky_setting_text(text, text),
   public.buky_campaign_month_name(date), public.buky_campaign_plan_of(uuid),
   public.buky_campaign_multiplier(integer, integer), public.buky_campaign_days_done(uuid, uuid),
