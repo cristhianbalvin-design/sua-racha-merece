@@ -12,6 +12,7 @@ import AdminTreinos from "./AdminTreinos";
 import AdminAvisos from "./AdminAvisos";
 import AdminConfig from "./AdminConfig";
 import AdminLoja from "./AdminLoja";
+import AdminCuponsParceiros from "./AdminCuponsParceiros";
 
 const TABS = [
   { to: "ao-vivo", label: "Ao vivo" },
@@ -20,6 +21,7 @@ const TABS = [
   { to: "campanhas", label: "Campanhas" },
   { to: "sorteios", label: "Sorteios (legado)" },
   { to: "patrocinadores", label: "Patrocinadores" },
+  { to: "cupons-parceiros", label: "Cupons parceiros" },
   { to: "treinos", label: "Treinos e atletas" },
   { to: "avisos", label: "Avisos" },
   { to: "loja", label: "Loja" },
@@ -76,6 +78,7 @@ export default function AdminBuky() {
         <Route path="campanhas" element={<AdminCampanhas />} />
         <Route path="sorteios" element={<AdminSorteios />} />
         <Route path="patrocinadores" element={<AdminPatrocinadores />} />
+        <Route path="cupons-parceiros" element={<AdminCuponsParceiros />} />
         <Route path="treinos" element={<AdminTreinos />} />
         <Route path="avisos" element={<AdminAvisos />} />
         <Route path="loja" element={<AdminLoja />} />
