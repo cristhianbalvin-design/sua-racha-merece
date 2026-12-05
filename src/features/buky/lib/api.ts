@@ -744,7 +744,7 @@ export async function getSponsorshipWinners(): Promise<SponsorWinner[]> {
 
 
 
-// Contrato de las campa?as por m?rito; el servidor calcula las posiciones finales.
+// Contrato de las campañas por mérito; el servidor calcula las posiciones finales.
 export type CampaignPlan = "free" | "premium";
 export type CampaignScope = "city" | "brasil";
 export interface Campaign { id: string; code: string; name: string; status: "open" | "closing" | "closed"; send_starts_on: string; send_ends_on: string; close_day: string; send_days: number; can_send: boolean; participating: boolean; total_sent: number; sends_count: number; days_done: number }
