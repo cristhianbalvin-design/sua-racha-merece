@@ -17,7 +17,7 @@ export function Winners({ winners }: { winners: Winner[] }) {
   return (
     <section className="l-wrap l-section">
       <div className="l-section-head">
-        <h2>GANHADORES DAS ÚLTIMAS CAMPANHAS. <Link to={user ? "/app/sorteios" : "/?redirect=%2Fapp%2Fsorteios#acesso"}>Ver todos →</Link></h2>
+        <h2>GANHADORES DAS ÚLTIMAS CAMPANHAS. <Link to={user ? "/app/campanhas" : "/?redirect=%2Fapp%2Fcampanhas#acesso"}>Ver todos →</Link></h2>
         <div>
           <button className="l-arrow" aria-label="Ganhador anterior" onClick={() => move(-1)}>
             <ChevronLeft aria-hidden="true" />

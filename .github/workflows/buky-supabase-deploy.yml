@@ -17,6 +17,18 @@ on:
         description: "Aplicar solo el paso SQL 47 (biometría: consentimiento, límite de buscas, retirada de rostros)"
         type: boolean
         default: false
+      sql_campanhas:
+        description: "Aplicar solo el paso SQL 48 (campañas)"
+        type: boolean
+        default: false
+      sql_cupons:
+        description: "Aplicar solo el paso SQL 49 (cupones de parceiros)"
+        type: boolean
+        default: false
+      sql_patrocinio:
+        description: "Aplicar solo el paso SQL 50 (Patrocínio 3buk)"
+        type: boolean
+        default: false
       datos_prueba:
         description: "Cargar los datos de prueba de Niterói ([TESTE])"
         type: boolean
@@ -106,6 +118,36 @@ jobs:
                    'match_event_photos authenticated=' || (SELECT bool_or(has_function_privilege('authenticated', oid, 'EXECUTE')) FROM pg_proc WHERE pronamespace='public'::regnamespace AND proname='match_event_photos'),
                    'match_event_photos service_role=' || (SELECT bool_or(has_function_privilege('service_role', oid, 'EXECUTE')) FROM pg_proc WHERE pronamespace='public'::regnamespace AND proname='match_event_photos')" \
             | sed 's/^/::notice title=Verificación SQL 47::/'
+
+      - name: Aplicar paso SQL 48 (campañas)
+        if: inputs.sql_campanhas
+        env:
+          DB: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -e
+          f=supabase/manual-sql/buky/48_campanhas.sql
+          psql "$DB" -q -v ON_ERROR_STOP=1 -f "$f" >/dev/null
+          echo "::notice title=SQL aplicado::$(basename "$f") · sha256 $(sha256sum "$f" | cut -c1-12)"
+
+      - name: Aplicar paso SQL 49 (cupones de parceiros)
+        if: inputs.sql_cupons
+        env:
+          DB: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -e
+          f=supabase/manual-sql/buky/49_cupons_parceiros.sql
+          psql "$DB" -q -v ON_ERROR_STOP=1 -f "$f" >/dev/null
+          echo "::notice title=SQL aplicado::$(basename "$f") · sha256 $(sha256sum "$f" | cut -c1-12)"
+
+      - name: Aplicar paso SQL 50 (Patrocínio 3buk)
+        if: inputs.sql_patrocinio
+        env:
+          DB: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -e
+          f=supabase/manual-sql/buky/50_patrocinio3buk.sql
+          psql "$DB" -q -v ON_ERROR_STOP=1 -f "$f" >/dev/null
+          echo "::notice title=SQL aplicado::$(basename "$f") · sha256 $(sha256sum "$f" | cut -c1-12)"
 
       - name: Normalizar ciudades de usuarios (paso 18)
         if: inputs.ciudades

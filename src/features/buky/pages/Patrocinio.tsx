@@ -8,10 +8,11 @@ import mascote from "../assets/buky-mascote.webp";
 import { pt } from "../i18n";
 import { ProfileAvatar, Sheet } from "../components/ui";
 import { useMyStatus } from "../lib/hooks";
+import { patrocinio3buk as texto3buk } from "../i18n";
+import { useSponsorshipStatus } from "../lib/sponsorship3buk";
 
 /**
- * Patrocínio (mockup 4): Kit 3buk activo (campañas existentes de 3BUK, ahora con su formulario
- * dentro de la app) y Premium bloqueado (decisión del cliente: todo gratis por ahora).
+ * Kit 3buk y patrocinio Premium por invitación.
  * Si llega desde Fotos con una foto, la pasa a la campaña elegida.
  */
 export default function Patrocinio() {
@@ -25,6 +26,7 @@ export default function Patrocinio() {
   });
   const open = campaigns.filter((c) => !c.isHidden);
   const { data: st } = useMyStatus();
+  const premium = useSponsorshipStatus();
   // Fase 1: el patrocinio se libera con N Bukys recogidos corriendo (los testadores pasan)
   const falta = st && !st.tester ? Math.max(0, st.sponsorship_min - st.found_total) : 0;
 
@@ -65,14 +67,18 @@ export default function Patrocinio() {
             <p className="font-buky mt-1 text-[28px] text-[var(--buky-neon)]">{pt.patrocinio.kit}</p>
           </div>
         </div>
-        <div className="flex min-h-[170px] flex-col rounded-[22px] border border-dashed border-[#3a3a3a] p-4" aria-disabled="true">
+        <div className="flex min-h-[170px] flex-col rounded-[22px] border border-dashed border-[#3a3a3a] p-4">
           <p className="buky-label flex items-center justify-between text-[11px] text-[var(--buky-muted)]">
             {pt.patrocinio.premium} <Lock size={13} />
           </p>
-          <p className="mt-3 text-[15px] leading-snug text-[var(--buky-muted)]">{pt.patrocinio.premiumTexto}</p>
+          <p className="mt-3 text-[15px] leading-snug text-[var(--buky-muted)]">
+            {premium.isLoading ? pt.comum.carregando : premium.isError || !premium.data ? pt.comum.erro : premium.data.state === "locked_history" ? texto3buk.locked_history(Math.max(0, premium.data.min_history - premium.data.history_total)) : texto3buk[premium.data.state]}
+          </p>
           <div className="mt-auto">
-            <p className="text-xs text-[var(--buky-faint)]">{pt.patrocinio.emBreve}</p>
-            <p className="font-buky mt-1 text-[24px]">{pt.patrocinio.ticketCorrida}</p>
+            <p className="font-buky mt-1 text-[24px]">{texto3buk.titulo}</p>
+            {premium.data?.state === "applied" && premium.data.application && <p className="text-xs">{texto3buk.status[premium.data.application.status]}</p>}
+            {(premium.data?.state === "invited" || premium.data?.state === "applied") && <button type="button" className="mt-2 text-sm font-bold text-[var(--buky-neon)]" onClick={() => navigate("/app/patrocinio-3buk")}>{premium.data.state === "invited" ? texto3buk.participar : texto3buk.detalhes} →</button>}
+            {premium.isError && <button type="button" className="mt-2 text-sm text-[var(--buky-neon)]" onClick={() => premium.refetch()}>{pt.comum.tentarDeNovo}</button>}
           </div>
         </div>
       </div>
@@ -92,6 +98,8 @@ export default function Patrocinio() {
           {pt.patrocinio.participar} <ArrowUpRight size={18} />
         </button>
       )}
+
+      <button type="button" className="buky-btn mt-4" onClick={() => navigate("/app/cupons-parceiros")}>{pt.cuponsParceiros.titulo} <ArrowUpRight size={18} /></button>
 
       <Sheet open={choose} onClose={() => setChoose(false)} label={pt.patrocinio.escolha}>
         <p className="buky-label mb-3 text-[var(--buky-muted)]">{pt.patrocinio.escolha}</p>

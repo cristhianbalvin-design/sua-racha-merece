@@ -91,15 +91,6 @@ export default function Perfil() {
   const { data: p } = useBukyProfile();
   const { data: city } = useCity(p?.city_code);
   const { data: s } = useSummary();
-  const { data: counters } = useQuery({
-    queryKey: ["buky", "counters", user?.id],
-    enabled: Boolean(user?.id),
-    queryFn: async () => {
-      const { data, error } = await supabase.rpc("buky_my_counters");
-      if (error) throw error;
-      return data as { sorteios: number };
-    },
-  });
   const [sessionMonth, setSessionMonth] = useState("");
   const [sessionOffset, setSessionOffset] = useState(0);
   const { data: sessionPage = [], isLoading, isFetching: loadingMore } = useMySessions(sessionMonth || null, sessionOffset);
@@ -120,7 +111,6 @@ export default function Perfil() {
     { label: pt.perfil.bukysNaBolsa, value: s?.balance ?? 0, neon: true },
     { label: pt.perfil.totalBukys, value: s?.found_total ?? 0 },
     { label: pt.perfil.enviados, value: s?.sent_total ?? 0 },
-    { label: pt.perfil.sorteios, value: counters?.sorteios ?? 0 },
     { label: pt.perfil.patrocinios, value: p?.campaigns_participated ?? 0 },
     { label: pt.perfil.passagens, value: s?.passes_valid_total ?? 0 },
   ];
@@ -264,7 +254,7 @@ export default function Perfil() {
       )}
       <Sheet open={deleteOpen} onClose={() => { if (!deleting) { setDeleteOpen(false); setConfirmation(""); } }} label="Excluir minha conta">
         <h2 className="text-2xl font-bold">Excluir minha conta</h2>
-        <p className="mt-4">Seus treinos, Bukys, associações às fotos e perfil serão apagados. Fotos de eventos e registros de pedidos e sorteios podem ser mantidos por obrigação legal ou prevenção a fraudes. O Premium ser? perdido sem reembolso automático. Esta ação ? irreversível.</p>
+        <p className="mt-4">Seus treinos, Bukys, associações às fotos e perfil serão apagados. Fotos de eventos e registros de pedidos e campanhas podem ser mantidos por obrigação legal ou prevenção a fraudes. O Premium ser? perdido sem reembolso automático. Esta ação ? irreversível.</p>
         <label className="mt-4 block">Digite EXCLUIR para confirmar<input className="mt-2 block w-full rounded border bg-transparent p-2" value={confirmation} onChange={e => setConfirmation(e.target.value)} /></label>
         <button type="button" className="mt-5 w-full rounded bg-red-700 p-3 text-white disabled:opacity-50" disabled={confirmation !== "EXCLUIR" || deleting} onClick={() => void deleteAccount()}>{deleting ? "Excluindo?" : "Excluir minha conta"}</button>
       </Sheet>

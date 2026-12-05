@@ -393,7 +393,7 @@ export default function Inicio() {
         label={away ? pt.treino.cuponsDigitais : pt.treino.cupons}
       >
         <CouponList coupons={coupons} away={away} />
-        <Link to="/app/bolsa/sorteios" className="buky-btn buky-btn-ghost mt-4">
+        <Link to="/app/campanhas" className="buky-btn buky-btn-ghost mt-4">
           {pt.treino.verSorteios}
         </Link>
       </Sheet>

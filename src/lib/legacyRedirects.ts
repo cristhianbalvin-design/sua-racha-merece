@@ -11,6 +11,6 @@ export const legacyRedirects = [
   ["/biblioteca", "/app/fotos"],
   ["/notificacoes", "/app/avisos"],
   ["/perfil", "/app/perfil"],
-  ["/ganhadores", "/app/sorteios"],
+  ["/ganhadores", "/app/campanhas"],
   ["/creditos", "/app/perfil/saldo"],
 ] as const;

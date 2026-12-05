@@ -1,105 +1,27 @@
-import { CouponCounts } from "../components/CouponCounts";
-import { Link, useNavigate } from "react-router-dom";
-import { ChevronRight, Gift, Ticket } from "lucide-react";
+import { Link } from "react-router-dom";
+import { ChevronRight, Gift } from "lucide-react";
 import mascote from "../assets/buky-mascote.webp";
 import { pt } from "../i18n";
 import { ScreenHeader, Spinner, ErrorBox } from "../components/ui";
 import ProgressGoals from "../components/ProgressGoals";
-import { fmtCountdown } from "../lib/countdown";
-import { useMyRaffles, usePublicRaffleWinners, useSummary } from "../lib/hooks";
-import { isToRedeem } from "../lib/api";
-import { useGeolocation } from "../lib/useGeolocation";
-import { publicWinnerLabel } from "../lib/publicWinners";
+import { useCampaignCurrent, useSummary } from "../lib/hooks";
 
-const S = pt.sorteios;
-
-/**
- * Bolsa (mockup 2): solo el saldo de Bukys y sus movimientos. Todo lo del sorteo (premios, tickets,
- * resultados) vive en la pantalla Sorteios; aquí queda una tarjeta que lleva a ella. Desde el paso 25
- * hay varios sorteos a la vez: "Enviar ao sorteio" lleva a Sorteios para elegir a cuál.
- */
 export default function Bolsa() {
   const { data: s, isLoading, isError, refetch } = useSummary();
-  const navigate = useNavigate();
-  const { pos } = useGeolocation();
-  const { data: raffles } = useMyRaffles(pos);
-  const { data: publicWinners = [] } = usePublicRaffleWinners();
-
+  const campaigns = useCampaignCurrent();
   if (isLoading) return <Spinner label={pt.comum.carregando} />;
   if (isError || !s) return <ErrorBox message={pt.comum.erro} onRetry={() => refetch()} />;
-
-  const open = (raffles?.open ?? []).filter((p) => p.status === "open");
-  const here = open.filter((p) => p.available_here);
-  const sent = open.reduce((a, p) => a + p.my_bukys, 0);
-  const toRedeem = (raffles?.my_prizes ?? []).filter(isToRedeem).length;
-
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  const active = campaigns.data?.campaigns.filter((c) => c.send_starts_on <= today && c.send_ends_on >= today) ?? [];
+  const remaining = (end: string) => Math.max(0, Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86400000));
   return (
     <div className="pb-4">
       <ScreenHeader title={pt.bolsa.titulo} />
-
-      <div className="flex min-h-[155px] items-center justify-between gap-4 px-7">
-        <div className="min-w-0">
-          <p className="buky-label text-[var(--buky-neon)]">{pt.bolsa.saldo}</p>
-          <p className="font-buky-xcond text-[clamp(68px,22vw,90px)] leading-none">{s.balance}</p>
-          <p className="text-[11px] font-bold tracking-[0.2em] text-[var(--buky-muted)]">{pt.bolsa.bukys.toUpperCase()}</p>
-        </div>
-        <img src={mascote} alt="Buky" className="h-[clamp(125px,36vw,150px)] w-auto shrink-0" />
-      </div>
-
-      <div className="px-7">
-        <button type="button" className="buky-btn" onClick={() => navigate("/app/bolsa/sorteios")} disabled={s.balance < 1 || open.length === 0}>
-          {pt.bolsa.enviar}
-        </button>
-        <p className="mt-2.5 text-center text-xs text-[var(--buky-muted)]">{open.length ? pt.bolsa.regra : pt.bolsa.semPeriodo}</p>
-      </div>
-
-      {/* Tarjeta del sorteio: lleva a la pantalla Sorteios */}
-      <Link
-        to="/app/bolsa/sorteios"
-        className="mx-6 mt-6 flex items-center gap-3.5 rounded-[20px] border border-[var(--buky-neon)] bg-[rgba(57,255,20,0.06)] p-4"
-      >
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--buky-neon-soft)] text-[var(--buky-neon)]">
-          <Gift size={22} />
-        </span>
-        <span className="min-w-0 flex-1">
-          {open.length ? (
-            <>
-              <span className="block text-[12px] font-bold tracking-[0.08em] text-[var(--buky-neon)]">{S.sorteiosAbertos(open.length).toUpperCase()}</span>
-              <span className="mt-1 block text-[16px] font-semibold">{raffles?.here ? S.valemAqui(here.length) : S.semLocal}</span>
-              <span className="mt-0.5 block text-[13px] text-[var(--buky-muted)]">{S.cardEnviados(sent)}</span>
-            </>
-          ) : (
-            <>
-              <span className="block text-[16px] font-semibold">{S.cardSemAberto}</span>
-              <span className="mt-0.5 block text-[13px] text-[var(--buky-muted)]">{S.cardSemAbertoSub}</span>
-            </>
-          )}
-        </span>
-        <ChevronRight size={18} className="shrink-0 text-[var(--buky-muted)]" />
-      </Link>
-
-      {raffles && open.length > 0 && <section className="mx-6 mt-3 rounded-2xl bg-[#111] p-4"><p className="text-sm font-semibold">Cupons dos sorteios abertos · total visível</p><CouponCounts coupons={open.flatMap((p) => p.prizes)} />{open.map((p) => <div key={p.id} className="mt-3"><p className="text-sm">{p.name}</p><CouponCounts coupons={p.prizes} /></div>)}</section>}
-
-      {publicWinners.length > 0 && (
-        <section className="mx-6 mt-3 rounded-2xl bg-[#111] p-4" aria-label="Ganhadores dos sorteios">
-          <h2 className="buky-label text-[var(--buky-neon)]">Ganhadores dos sorteios</h2>
-          <ul className="mt-2 space-y-1 text-sm">
-            {publicWinners.slice(0, 3).map((winner, i) => (
-              <li key={`${winner.coupon_id}-${i}`}>{publicWinnerLabel(winner)}</li>
-            ))}
-          </ul>
-          <Link to="/app/bolsa/sorteios?aba=resultados" className="mt-2 inline-block text-xs text-[var(--buky-muted)]">Ver resultados</Link>
-        </section>
-      )}
-
-      {toRedeem > 0 && (
-        <Link to="/app/bolsa/sorteios?aba=resultados" className="mx-6 mt-3 flex items-center gap-3 rounded-2xl bg-[#111] px-4 py-3 text-[14px]">
-          <Ticket size={18} className="shrink-0 text-[#ffd27a]" />
-          <span className="flex-1">{S.premioParaResgatar(toRedeem)}</span>
-          <ChevronRight size={16} className="text-[var(--buky-faint)]" />
-        </Link>
-      )}
-
+    <div className="flex min-h-[155px] items-center justify-between gap-4 px-7"><div><p className="buky-label text-[var(--buky-neon)]">{pt.bolsa.saldo}</p><p className="font-buky-xcond text-[clamp(68px,22vw,90px)] leading-none">{campaigns.data?.balance ?? s.balance}</p><p className="text-[11px] font-bold tracking-[0.2em] text-[var(--buky-muted)]">BUKYS</p></div><img src={mascote} alt="Buky" className="h-[clamp(125px,36vw,150px)] w-auto" /></div>
+    <div className="px-7"><Link className="buky-btn" to="/app/campanhas">Enviar Bukys</Link></div>
+    <section className="mx-6 mt-6 rounded-[20px] border border-[var(--buky-neon)] bg-[rgba(57,255,20,0.06)] p-4"><div className="flex items-center gap-3"><Gift className="text-[var(--buky-neon)]" size={22} /><h2 className="font-semibold">Campanhas</h2><Link to="/app/campanhas" aria-label="Ver campanhas" className="ml-auto"><ChevronRight size={18} /></Link></div>
+      {campaigns.isLoading ? <p className="mt-3 text-sm">Carregando...</p> : campaigns.isError ? <button type="button" onClick={() => campaigns.refetch()} className="mt-3 text-sm text-[var(--buky-neon)]">Não foi possível carregar. Tentar novamente</button> : active.length ? active.map((c) => <div key={c.id} className="mt-3 text-sm"><p className="font-semibold">{c.name}</p><p>{remaining(c.send_ends_on)} dias restantes de envio · {c.total_sent} Bukys enviados</p><p>Constância: {c.days_done}/{c.send_days} dias</p><Link className="mt-2 inline-block text-[var(--buky-neon)]" to={`/app/campanhas?campanha=${encodeURIComponent(c.id)}`}>Enviar Bukys →</Link></div>) : <p className="mt-3 text-sm">Nenhuma campanha com envios abertos agora.</p>}
+    </section>
       <ul className="mt-4 px-6">
         <li className="buky-row">
           <Link to="/app/perfil" className="flex items-center justify-between py-4 text-[15px]">

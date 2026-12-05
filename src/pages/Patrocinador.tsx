@@ -7,6 +7,8 @@ import { useSponsors } from "@/lib/sponsorApi";
 import { useConfirm } from "@/hooks/useConfirm";
 import { supabase } from "@/lib/supabase";
 import { redemptionValue } from "@/features/buky/lib/redemption";
+import { lookupPartnerCoupon, redeemPartnerCoupon } from "@/features/buky/lib/api";
+import { partnerCouponError } from "@/features/buky/lib/partnerCoupons";
 import SponsorData from "./SponsorData";
 
 const texto = {
@@ -37,6 +39,8 @@ const texto = {
 type Lookup = {
   status: "valid" | "redeemed" | "expired" | "not_found";
   result_id?: string;
+  download_id?: string;
+  partner?: boolean;
   prize?: { title: string; benefit: string; kind: string };
   athlete_short_name?: string;
   redeem_deadline?: string;
@@ -119,11 +123,15 @@ export default function Patrocinador() {
     setResult(null);
     setChannel(source);
     try {
-      const { data, error } = await supabase.rpc("buky_sponsor_lookup", {
-        p_value: redemptionValue(input),
-      });
-      if (error) throw error;
-      setResult(data as Lookup);
+      const normalized = redemptionValue(input);
+      const partner = await lookupPartnerCoupon(normalized);
+      if (partner.status !== "not_found") {
+        setResult({ ...partner, partner: true, redeem_deadline: partner.expires_at });
+      } else {
+        const { data, error } = await supabase.rpc("buky_sponsor_lookup", { p_value: normalized });
+        if (error) throw error;
+        setResult(data as Lookup);
+      }
     } catch (e) {
       setMessage(rpcError(e));
     } finally {
@@ -224,7 +232,7 @@ export default function Patrocinador() {
   }, [scanning]);
   async function redeem() {
     if (
-      !result?.result_id ||
+      !(result?.partner ? result.download_id : result?.result_id) ||
       !(await confirmRedeem({
         description: texto.confirmarPergunta,
         confirmLabel: texto.confirmar,
@@ -234,17 +242,21 @@ export default function Patrocinador() {
     setBusy(true);
     setMessage("");
     try {
-      const { error } = await supabase.rpc("buky_sponsor_redeem", {
-        p_result_id: result.result_id,
-        p_channel: channel,
-      });
-      if (error) throw error;
+      if (result.partner) {
+        await redeemPartnerCoupon(result.download_id!, channel);
+      } else {
+        const { error } = await supabase.rpc("buky_sponsor_redeem", {
+          p_result_id: result.result_id,
+          p_channel: channel,
+        });
+        if (error) throw error;
+      }
       await lookup(value, channel);
       setMessage(texto.sucesso);
       void dashboard.refetch();
       void redemptions.refetch();
     } catch (e) {
-      setMessage(`Não foi possível confirmar: ${rpcError(e)}`);
+      setMessage(`Não foi possível confirmar: ${result?.partner ? partnerCouponError(e) : rpcError(e)}`);
     } finally {
       setBusy(false);
     }
@@ -329,7 +341,7 @@ export default function Patrocinador() {
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  void lookup(value, "code");
+                  void lookup(value, redemptionValue(value) !== value.trim() ? "qr" : "code");
                 }}
                 className="flex gap-2"
               >

@@ -8,10 +8,12 @@ const Inicio = lazy(() => import("./pages/Inicio"));
 const Treino = lazy(() => import("./pages/Treino"));
 const Resumo = lazy(() => import("./pages/Resumo"));
 const Bolsa = lazy(() => import("./pages/Bolsa"));
-const Sorteios = lazy(() => import("./pages/Sorteios"));
+const Campanhas = lazy(() => import("./pages/Campanhas"));
 const Ranking = lazy(() => import("./pages/Ranking"));
 const Fotos = lazy(() => import("./pages/Fotos"));
+const CuponsParceiros = lazy(() => import("./pages/CuponsParceiros"));
 const Patrocinio = lazy(() => import("./pages/Patrocinio"));
+const Patrocinio3buk = lazy(() => import("./pages/Patrocinio3buk"));
 const Campanha = lazy(() => import("./pages/Campanha"));
 const Avisos = lazy(() => import("./pages/Avisos"));
 const Perfil = lazy(() => import("./pages/Perfil"));
@@ -55,6 +57,11 @@ function LoginEntry() {
   const state = location.state as { redirectTo?: string } | null;
   const redirect = new URLSearchParams(location.search).get("redirect") || state?.redirectTo;
   return <Navigate to={`/${redirect ? `?redirect=${encodeURIComponent(redirect)}` : ""}#acesso`} replace />;
+}
+
+function LegacyCampaignRedirect() {
+  const location = useLocation();
+  return <Navigate to={`/app/campanhas${location.search}`} replace />;
 }
 
 /** Rutas de la app del atleta. Se insertan dentro de <Routes> en App.tsx. */
@@ -123,11 +130,7 @@ export const bukyRoutes = (
       />
       <Route
         path="bolsa/sorteios"
-        element={
-          <S>
-            <Sorteios />
-          </S>
-        }
+        element={<LegacyCampaignRedirect />}
       />
       <Route
         path="fotos"
@@ -145,6 +148,8 @@ export const bukyRoutes = (
           </S>
         }
       />
+      <Route path="cupons-parceiros" element={<S><CuponsParceiros /></S>} />
+      <Route path="patrocinio-3buk" element={<S><Patrocinio3buk /></S>} />
       <Route
         path="patrocinio/:id"
         element={
@@ -163,12 +168,9 @@ export const bukyRoutes = (
       />
       <Route
         path="sorteios"
-        element={
-          <S>
-            <Sorteios />
-          </S>
-        }
+        element={<LegacyCampaignRedirect />}
       />
+      <Route path="campanhas" element={<S><Campanhas /></S>} />
       <Route path="ranking" element={<S><Ranking /></S>} />
       <Route
         path="loja/produto/:slug"
