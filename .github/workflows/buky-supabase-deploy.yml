@@ -37,6 +37,10 @@ on:
         description: "Cargar preguntas del Patrocínio 3buk y premios [TESTE] de campañas"
         type: boolean
         default: false
+      datos_edicion:
+        description: "Cargar la edición [TESTE] del Patrocínio 3buk y la invitación de la cuenta de prueba"
+        type: boolean
+        default: false
       datos_prueba:
         description: "Cargar los datos de prueba de Niterói ([TESTE])"
         type: boolean
@@ -175,6 +179,15 @@ jobs:
           set -e
           psql "$DB" -q -v ON_ERROR_STOP=1 -f supabase/manual-sql/buky/datos_prueba_campanhas.sql >/dev/null
           echo "::notice title=Datos de prueba::preguntas y premios de campañas cargados"
+
+      - name: Cargar la edición de prueba del Patrocínio 3buk
+        if: inputs.datos_edicion
+        env:
+          DB: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -e
+          psql "$DB" -q -v ON_ERROR_STOP=1 -f supabase/manual-sql/buky/datos_prueba_edicion.sql >/dev/null
+          echo "::notice title=Datos de prueba::edición [TESTE] e invitación cargadas"
 
       - name: Normalizar ciudades de usuarios (paso 18)
         if: inputs.ciudades
