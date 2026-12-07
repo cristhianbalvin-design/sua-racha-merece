@@ -16,16 +16,6 @@ export const qk = {
   status: ["buky", "status"] as const,
 };
 
-export function useRaffleHistory(month: string | null, offset = 0) {
-  const { user } = useAuth();
-  return useQuery({ queryKey: [...qk.raffles, "history", month, offset], queryFn: () => api.getRaffleHistory(month, offset), enabled: Boolean(user), staleTime: 30_000 });
-}
-
-export function useRaffleCalendar(from: string, to: string) {
-  const { user } = useAuth();
-  return useQuery({ queryKey: [...qk.raffles, "calendar", from, to], queryFn: () => api.getRaffleCalendar(from, to), enabled: Boolean(user), staleTime: 30_000 });
-}
-
 export function useRankingPage(scope: "city" | "national", cityCode: number | null, month: string | null) {
   const { user } = useAuth();
   return useInfiniteQuery({ queryKey: ["buky", "ranking-page", scope, cityCode, month], queryFn: ({ pageParam }) => api.getRankingPage(scope, cityCode, month, pageParam), initialPageParam: 0, getNextPageParam: (last, pages) => pages.reduce((n, p) => n + p.items.length, 0) < last.total ? pages.reduce((n, p) => n + p.items.length, 0) : undefined, enabled: Boolean(user), staleTime: 60_000 });
@@ -166,45 +156,6 @@ export function useRouteRules() {
         radiusM: s.buky_point_radius_default_m ?? 50,
       };
     },
-  });
-}
-
-export function useSendToRaffle() {
-  const qc = useQueryClient();
-  return useMutation({
-    // La clave la genera la pantalla al confirmar: si la red falla y se reintenta, no se duplica el envío.
-    mutationFn: (input: Parameters<typeof api.sendToRaffle>[0]) => api.sendToRaffle(input),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: qk.summary });
-      void qc.invalidateQueries({ queryKey: qk.raffles });
-      void qc.invalidateQueries({ queryKey: qk.status });
-    },
-  });
-}
-
-/**
- * Sorteios del atleta (paso 25): abiertos (marcando cuáles valen donde está ahora), próximos,
- * resultados y mis premios. La posición se redondea (~1 km) para no recargar a cada paso.
- */
-export function useMyRaffles(pos?: { lat: number; lon: number } | null) {
-  const { user } = useAuth();
-  const key = pos ? `${pos.lat.toFixed(2)},${pos.lon.toFixed(2)}` : "none";
-  return useQuery({
-    queryKey: [...qk.raffles, key],
-    queryFn: () => api.getMyRaffles(pos ? { lat: Number(pos.lat.toFixed(3)), lon: Number(pos.lon.toFixed(3)) } : null),
-    enabled: Boolean(user),
-    staleTime: 30_000,
-    placeholderData: (prev) => prev,
-  });
-}
-
-export function usePublicRaffleWinners() {
-  const { user } = useAuth();
-  return useQuery({
-    queryKey: ["buky", "public-raffle-winners"],
-    queryFn: api.getPublicRaffleWinners,
-    enabled: Boolean(user),
-    staleTime: 60_000,
   });
 }
 

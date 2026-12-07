@@ -1,10 +1,16 @@
-import { saoPauloDay } from "./raffleCalendar";
 /**
  * Capa de datos de Buky: todas las llamadas a Supabase de la app del atleta.
  * Las reglas viven en el servidor (SQL 15–17 y la Edge Function buky-close-session);
  * aquí solo se leen datos y se llaman funciones.
  */
 import { decodePolyline } from "./polyline";
+/** Día calendario (YYYY-MM-DD) de un instante, en la zona de São Paulo. */
+function saoPauloDay(iso: string): string {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(iso));
+  const value = (type: string) => parts.find((p) => p.type === type)!.value;
+  return `${value("year")}-${value("month")}-${value("day")}`;
+}
+
 export { decodePolyline };
 import { supabase } from "@/lib/supabase";
 import type { BukyPoint } from "@/features/buky/engine";
@@ -457,161 +463,12 @@ export async function getZoneCoupons(cityCode?: number | null): Promise<ZoneCoup
   return (data ?? []) as ZoneCoupon[];
 }
 
-/** Envía Bukys a un sorteo elegido (paso 25): desde donde está el atleta y con el reglamento aceptado. */
-export async function sendToRaffle(input: {
-  periodId: string;
-  amount: number;
-  lat: number | null;
-  lon: number | null;
-  rulesVersion: number;
-  idempotencyKey: string;
-}): Promise<{ ticket: string; amount: number; period_name?: string; ends_at?: string; balance?: number; duplicate: boolean }> {
-  const { data, error } = await supabase.rpc("buky_send_to_raffle_v2", {
-    p_period_id: input.periodId,
-    p_amount: input.amount,
-    p_lat: input.lat,
-    p_lon: input.lon,
-    p_rules_version: input.rulesVersion,
-    p_idempotency_key: input.idempotencyKey,
-  });
-  if (error) fail(error);
-  return data;
-}
-
 /** Testador de rutas o admin (paso 19): puede crear rutas propias fuera de su ciudad. */
 export async function isRouteTester(): Promise<boolean> {
   const { data, error } = await supabase.rpc("buky_is_route_tester");
   if (error) return false; // si el paso 19 aún no está aplicado, se comporta como atleta común
   return data === true;
 }
-
-// ------------------------------------------------------------------ pantalla Sorteios (paso 20)
-
-export interface Prize {
-  id: string;
-  title: string;
-  description: string | null;
-  benefit: string | null;
-  image_url: string | null;
-  kind: "physical" | "digital";
-  scope: "raffle" | "city" | "state" | "national";
-  /** % de descuento (paso 25): los premios se sortean de mayor a menor %. */
-  discount_pct?: number | null;
-  city: string | null;
-  uf: string | null;
-  winners_count: number;
-  valid_until: string | null;
-  redeem_instructions: string | null;
-  sponsor: { name: string; logo_url: string | null; instagram: string | null; website: string | null };
-}
-
-export interface RafflePeriod {
-  id: string;
-  name: string;
-  status: "scheduled" | "open" | "closed" | "drawn" | "cancelled" | "merged";
-  cadence?: "weekly" | "biweekly" | "monthly" | "none";
-  starts_at: string;
-  ends_at: string;
-  draw_at: string;
-  drawn_at: string | null;
-  /** Ciudades del sorteo; national = todo Brasil. */
-  national?: boolean;
-  cities?: string[];
-  /** Vale para la ciudad donde está el atleta ahora (puede enviar). */
-  available_here?: boolean;
-  participants?: number;
-  min_participants?: number;
-  redeem_days?: number;
-  rules?: { version: number; text: string; provisional: boolean; accepted: boolean };
-  my_bukys: number;
-  my_tickets: string[];
-  prizes: Prize[];
-}
-
-/** Resultado anónimo de un premio: cuántos ganaron y en qué ciudades, nunca quiénes. */
-export interface PrizeResult {
-  prize_id: string;
-  title: string;
-  benefit: string | null;
-  image_url: string | null;
-  discount_pct?: number | null;
-  sponsor: string;
-  winners: number;
-  cities: string[];
-  mine: boolean;
-  public_winners?: PublicRaffleWinner[];
-}
-
-export interface PublicRaffleWinner {
-  period_id: string;
-  coupon_id: string;
-  initials: string;
-  nickname: string | null;
-}
-
-export async function getPublicRaffleWinners(): Promise<PublicRaffleWinner[]> {
-  const { data, error } = await supabase.rpc("buky_public_winners");
-  if (error) fail(error);
-  return (data ?? []) as PublicRaffleWinner[];
-}
-
-export interface PastRaffle extends RafflePeriod {
-  my_wins: number;
-  participants: number;
-  results: PrizeResult[];
-}
-
-export interface MyPrize extends Prize {
-  result_id: string;
-  period: string;
-  ticket: string | null;
-  redeem_code: string | null;
-  redeem_token?: string | null;
-  redeemed_at?: string | null;
-  delivery_status: "pending" | "notified" | "delivered" | "unclaimed" | "standby" | "expired";
-  /** winner = ganador; substitute = suplente (recibe el premio si el ganador no canjea a tiempo). */
-  role?: "winner" | "substitute";
-  redeem_deadline?: string | null;
-  drawn_at: string;
-}
-
-export interface MyRaffles {
-  /** Ciudad donde está el atleta ahora (null sin ubicación o fuera de Brasil). */
-  here: { code: number; name: string } | null;
-  /** Sorteos abiertos (y cerrados esperando el sorteo), primero los que valen donde está. */
-  open: RafflePeriod[];
-  upcoming: RafflePeriod[];
-  past: PastRaffle[];
-  my_prizes: MyPrize[];
-}
-
-export async function getMyRaffles(pos?: { lat: number; lon: number } | null): Promise<MyRaffles> {
-  const { data, error } = await supabase.rpc("buky_my_raffles", { p_lat: pos?.lat ?? null, p_lon: pos?.lon ?? null });
-  if (error) fail(error);
-  return (data ?? { here: null, open: [], upcoming: [], past: [], my_prizes: [] }) as MyRaffles;
-}
-
-export interface RaffleHistory {
-  months: { month: string; count: number }[];
-  items: PastRaffle[];
-  total: number;
-  my_prizes: MyPrize[];
-}
-
-export async function getRaffleHistory(month: string | null, offset = 0): Promise<RaffleHistory> {
-  const { data, error } = await supabase.rpc("buky_my_raffle_history", { p_month: month, p_limit: 12, p_offset: offset });
-  if (error) fail(error);
-  return (data ?? { months: [], items: [], total: 0, my_prizes: [] }) as RaffleHistory;
-}
-
-export async function getRaffleCalendar(from: string, to: string): Promise<import("./raffleCalendar").CalendarPeriod[]> {
-  const { data, error } = await supabase.rpc("buky_raffle_calendar", { p_from: from, p_to: to });
-  if (error) fail(error);
-  return (data ?? []) as import("./raffleCalendar").CalendarPeriod[];
-}
-
-/** Premio por canjear: ganador (o suplente activado) con el plazo corriendo. */
-export const isToRedeem = (p: Pick<MyPrize, "delivery_status">) => p.delivery_status === "pending" || p.delivery_status === "notified";
 
 // ------------------------------------------------------------------ historial de un entrenamiento
 
