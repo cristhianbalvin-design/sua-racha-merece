@@ -41,6 +41,10 @@ on:
         description: "Cargar la edición [TESTE] del Patrocínio 3buk y la invitación de la cuenta de prueba"
         type: boolean
         default: false
+      minimo_historial:
+        description: "Fija sponsor3buk_min_history (número entero; vacío = no tocar). Para pruebas temporales"
+        type: string
+        default: ""
       datos_prueba:
         description: "Cargar los datos de prueba de Niterói ([TESTE])"
         type: boolean
@@ -188,6 +192,17 @@ jobs:
           set -e
           psql "$DB" -q -v ON_ERROR_STOP=1 -f supabase/manual-sql/buky/datos_prueba_edicion.sql >/dev/null
           echo "::notice title=Datos de prueba::edición [TESTE] e invitación cargadas"
+
+      - name: Ajustar el mínimo de historial del Patrocínio 3buk
+        if: inputs.minimo_historial != ''
+        env:
+          DB: ${{ secrets.SUPABASE_DB_URL }}
+          MIN: ${{ inputs.minimo_historial }}
+        run: |
+          set -e
+          case "$MIN" in ''|*[!0-9]*) echo "::error::minimo_historial debe ser un entero"; exit 1;; esac
+          psql "$DB" -q -v ON_ERROR_STOP=1 -v min="$MIN" -c "UPDATE public.app_settings SET value = to_jsonb(:min::int) WHERE key = 'sponsor3buk_min_history'"
+          echo "::notice title=Ajuste::sponsor3buk_min_history = $MIN"
 
       - name: Normalizar ciudades de usuarios (paso 18)
         if: inputs.ciudades
