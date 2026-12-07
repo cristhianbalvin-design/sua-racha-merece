@@ -201,7 +201,7 @@ jobs:
         run: |
           set -e
           case "$MIN" in ''|*[!0-9]*) echo "::error::minimo_historial debe ser un entero"; exit 1;; esac
-          psql "$DB" -q -v ON_ERROR_STOP=1 -v min="$MIN" -c "UPDATE public.app_settings SET value = to_jsonb(:min::int) WHERE key = 'sponsor3buk_min_history'"
+          psql "$DB" -q -v ON_ERROR_STOP=1 -c "UPDATE public.app_settings SET value = to_jsonb(${MIN}::int) WHERE key = 'sponsor3buk_min_history'"
           echo "::notice title=Ajuste::sponsor3buk_min_history = $MIN"
 
       - name: Normalizar ciudades de usuarios (paso 18)
