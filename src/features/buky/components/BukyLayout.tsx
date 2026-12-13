@@ -5,7 +5,7 @@ import Logo from "@/components/Logo";
 import { ProfileMenu } from "@/components/landing/ProfileMenu";
 import { IS_NATIVE } from "@/lib/platform";
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { Bell, Camera, House, ShoppingBag, Star, UserRound } from "lucide-react";
+import { Bell, Camera, House, ShoppingBag, Star } from "lucide-react";
 import "../theme.css";
 import { pt } from "../i18n";
 import { isProfileComplete, useBukyProfile } from "../lib/hooks";
@@ -15,9 +15,9 @@ import { useTraining } from "../training/useTraining";
 const TABS = [
   { to: "/app", label: pt.tabs.inicio, icon: House, end: true },
   { to: "/app/bolsa", label: pt.tabs.bolsa, icon: ShoppingBag },
+  { to: "/app/avisos", label: "Notificações", icon: Bell },
   { to: "/app/fotos", label: pt.tabs.fotos, icon: Camera },
   { to: "/app/patrocinio", label: pt.tabs.patrocinio, icon: Star },
-  { to: "/app/perfil", label: pt.tabs.perfil, icon: UserRound },
 ];
 
 /** Barra flotante de 5 pestañas del mockup. */
@@ -60,7 +60,7 @@ export default function BukyLayout() {
   useEffect(() => {
     const redirect = consumeAuthRedirect();
     if (redirect && redirect !== location.pathname + location.search) navigate(redirect, { replace: true });
-  }, [navigate]);
+  }, [navigate, location.pathname, location.search]);
   const { data: profile, isLoading } = useBukyProfile();
   const training = useTraining();
   const { data: notices = [] } = useAvisos();
@@ -89,7 +89,7 @@ export default function BukyLayout() {
   }
 
   // La campana va solo en Início y Perfil, donde la cabecera le deja lugar (en las demás pantallas tapaba el saldo).
-  const showBell = location.pathname === "/app" || location.pathname === "/app/perfil";
+  const showBell = false;
   const hideTabs =
     location.pathname.startsWith("/app/completar") ||
     location.pathname.startsWith("/app/rotas/nova") ||
@@ -102,7 +102,7 @@ export default function BukyLayout() {
         <nav aria-label="Navegação principal" className="flex flex-1 items-center justify-center gap-6">
           {[
             ["/app", "Início"], ["/app/bolsa", "Bolsa"], ["/app/fotos", "Fotos"],
-            ["/app/patrocinio", "Patrocínio"], ["/app/campanhas", "Campanhas"], ["/app/avisos", "Avisos"],
+            ["/app/patrocinio", "Patrocínio"], ["/app/cupons-parceiros", "Parceiros"], ["/app/ranking", "Ranking"], ["/app/avisos", "Avisos"],
           ].map(([to, label]) => <NavLink key={to} to={to} end={to === "/app"}>{label}</NavLink>)}
         </nav>
         <MyPlanBadge />

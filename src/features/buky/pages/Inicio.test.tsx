@@ -66,6 +66,7 @@ vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user: null }) }));
 vi.mock("@/lib/platform", () => ({ IS_NATIVE: true }));
 vi.mock("@/lib/walletApi", () => ({ apiGetMyWallet: vi.fn() }));
 vi.mock("../components/HomeExtras", () => ({ default: () => null }));
+vi.mock("../components/SendToCampaignSheet", () => ({ default: () => null }));
 vi.mock("../components/loja/shared", () => ({ useShopEnabled: () => ({ data: false }) }));
 vi.mock("../training/useTraining", () => ({ training: {} }));
 vi.mock("../training/gpsSource", () => ({ getGpsSource: () => ({ kind: "native" }) }));

@@ -23,6 +23,7 @@ export default function Patrocinio3buk() {
   const [phase, setPhase] = useState<"idle" | "opening" | "recording" | "uploading" | "applying">("idle");
   const [remaining, setRemaining] = useState(0);
   const [error, setError] = useState("");
+  const [consent, setConsent] = useState(false);
   const stream = useRef<MediaStream | null>(null);
   const recorder = useRef<MediaRecorder | null>(null);
   const preview = useRef<HTMLVideoElement | null>(null);
@@ -33,7 +34,7 @@ export default function Patrocinio3buk() {
   const data = status.data;
   const max = Math.min(data?.video_max_seconds ?? 60, 60);
   const stopTracks = () => { stream.current?.getTracks().forEach((track) => track.stop()); stream.current = null; };
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false; if (timer.current) clearInterval(timer.current); if (deadline.current) clearTimeout(deadline.current); if (recorder.current?.state === "recording") recorder.current.stop(); stopTracks(); urls.current.forEach(URL.revokeObjectURL); }; }, []);
+  useEffect(() => { const objectUrls = urls.current; mounted.current = true; return () => { mounted.current = false; if (timer.current) clearInterval(timer.current); if (deadline.current) clearTimeout(deadline.current); if (recorder.current?.state === "recording") recorder.current.stop(); stopTracks(); objectUrls.forEach(URL.revokeObjectURL); }; }, []);
   useEffect(() => { if (phase === "recording" && preview.current) preview.current.srcObject = stream.current; }, [phase]);
   const open = async () => {
     if (!data?.edition) return;
@@ -100,8 +101,14 @@ export default function Patrocinio3buk() {
         if (uploadError) throw uploadError;
         saved = { path, editionId: data.edition.id, userId: user.id, takeId: take.id, seconds: take.seconds }; setUploaded(saved);
       }
-      setPhase("applying"); await apply.mutateAsync({ editionId: saved.editionId, path: saved.path, seconds: saved.seconds });
+      setPhase("applying"); await apply.mutateAsync({ editionId: saved.editionId, path: saved.path, seconds: saved.seconds, consent });
     } catch (e) { setError(sponsorshipError(e)); } finally { setPhase("idle"); }
+  };
+  const changeConsent = async (value: boolean) => {
+    if (!data?.application) return;
+    const { error: updateError } = await supabase.rpc("buky_sponsorship_set_carousel_consent", { p_application_id: data.application.id, p_consent: value });
+    if (updateError) { setError("Não foi possível atualizar a autorização. Tente novamente."); return; }
+    await status.refetch();
   };
   const busy = phase !== "idle";
   return <div className="px-6 pt-[calc(env(safe-area-inset-top,0px)+30px)] pb-8">
@@ -112,6 +119,8 @@ export default function Patrocinio3buk() {
     {data && <div className="mt-5 rounded-[22px] border border-[var(--buky-line)] bg-[#111] p-4">
       {data.edition && <><h2 className="font-buky text-xl">{data.edition.name}</h2><p className="mt-1 text-sm text-[var(--buky-muted)]">{t.dias(Math.max(0, data.edition.days_left))}</p></>}
       {data.state === "applied" && <p className="mt-4">{t.applied} · {data.application ? t.status[data.application.status] : ""}</p>}
+      {data.state === "applied" && data.application && <label className="mt-4 flex items-start gap-2 text-sm"><input type="checkbox" checked={data.application.carousel_consent} onChange={(e) => void changeConsent(e.target.checked)} /><span>Autorizo a exibição do meu apelido, cidade e foto de perfil em “Já ganharam” se eu receber o Patrocínio. O vídeo nunca é publicado.</span></label>}
+      {data.state === "applied" && error && <p role="alert" className="mt-2 text-sm text-red-400">{error}</p>}
       {data.state !== "invited" && data.state !== "applied" && <p className="mt-4">{data.state === "locked_history" ? t.locked_history(Math.max(0, data.min_history - data.history_total)) : t[data.state]}</p>}
       {data.state === "invited" && data.edition && <div className="mt-4 space-y-4">
         <p className="text-sm">O vídeo é visto somente pela equipe 3buk. Duração máxima: {data.video_max_seconds} segundos. Grave agora com a câmera do app; não é possível enviar vídeos da galeria.</p>
@@ -121,6 +130,7 @@ export default function Patrocinio3buk() {
           {takes.map((take, index) => <div key={take.id} className="space-y-2"><p>Gravação {index + 1}</p><video src={take.url} controls playsInline className="w-full rounded-xl" /><button type="button" disabled={busy} onClick={() => setSelected(take.id)}>{selected === take.id ? "Vídeo escolhido" : "Escolher este vídeo"}</button></div>)}
           {uploaded && <p className="text-sm">{t.videoSalvo}</p>}
           {(phase === "uploading" || phase === "applying") && <div><p>{phase === "uploading" ? t.enviandoVideo : t.enviandoResposta}</p><progress className="w-full" aria-label="Enviando participação" /></div>}
+          <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /> <span>Autorizo, opcionalmente, a exibição do meu apelido, cidade e foto de perfil em “Já ganharam”, caso eu receba o Patrocínio. Meu vídeo não será publicado. Posso retirar a autorização.</span></label>
           <button type="button" className="buky-btn disabled:opacity-50" disabled={busy || selected === null || !user} onClick={() => void submit()}>Enviar vídeo definitivo</button>
         </>}
         {error && <p role="alert" className="text-sm text-red-400">{error}</p>}

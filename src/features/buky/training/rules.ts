@@ -29,7 +29,7 @@ export const DEFAULT_TRAINING_RULES: TrainingRules = {
   mock_max_ratio: 0.05,
   free_km_per_buky: 1.5,
   sessions_limited: true,
-  daily_cap: 12,
+  daily_cap: 21,
   bukys_today: 0,
   session_max_min: 60,
   point_max_per_day: 2,

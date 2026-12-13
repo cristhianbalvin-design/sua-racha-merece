@@ -4,12 +4,12 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { ArrowUpRight, ChevronRight, Lock } from "lucide-react";
 import { toast } from "sonner";
 import { apiGetAvailableCampaigns } from "@/lib/mockApi";
+import { supabase } from "@/lib/supabase";
 import mascote from "../assets/buky-mascote.webp";
 import { pt } from "../i18n";
 import { ProfileAvatar, Sheet } from "../components/ui";
-import { useMyStatus } from "../lib/hooks";
 import { patrocinio3buk as texto3buk } from "../i18n";
-import { useSponsorshipStatus } from "../lib/sponsorship3buk";
+import { useKitStatus, useSponsorshipStatus } from "../lib/sponsorship3buk";
 
 /**
  * Kit 3buk y patrocinio Premium por invitación.
@@ -25,13 +25,27 @@ export default function Patrocinio() {
     staleTime: 60_000,
   });
   const open = campaigns.filter((c) => !c.isHidden);
-  const { data: st } = useMyStatus();
+  const kit = useKitStatus();
   const premium = useSponsorshipStatus();
-  // Fase 1: el patrocinio se libera con N Bukys recogidos corriendo (los testadores pasan)
-  const falta = st && !st.tester ? Math.max(0, st.sponsorship_min - st.found_total) : 0;
+  const consents = useQuery({ queryKey: ["buky", "carousel-consents"], queryFn: async () => {
+    const { data, error } = await supabase.rpc("buky_my_carousel_consents");
+    if (error) throw error;
+    return data as { id: string; kind: "kit" | "patrocinio"; label: string }[];
+  } });
+  const revokeConsent = async (entry: { id: string; kind: "kit" | "patrocinio" }) => {
+    const { error } = entry.kind === "kit"
+      ? await supabase.rpc("buky_kit_set_carousel_consent", { p_participation_id: entry.id, p_consent: false })
+      : await supabase.rpc("buky_sponsorship_set_carousel_consent", { p_application_id: entry.id, p_consent: false });
+    if (error) { toast.error("Não foi possível retirar a autorização."); return; }
+    toast.success("Autorização retirada.");
+    void consents.refetch();
+    void premium.refetch();
+  };
+  const falta = kit.data ? Math.max(0, kit.data.minimum - kit.data.found_total) : 0;
 
   const participar = () => {
-    if (falta > 0) return;
+    if (!kit.data || falta > 0 || !kit.data.invited) return;
+    if (kit.data.campaign_id) { navigate(`/app/patrocinio/${kit.data.campaign_id}`, { state }); return; }
     if (open.length === 0) {
       toast(pt.patrocinio.semCampanha);
       return;
@@ -61,9 +75,9 @@ export default function Patrocinio() {
       <div className="mt-6 grid grid-cols-2 gap-3">
         <div className="flex min-h-[170px] flex-col rounded-[22px] border border-[var(--buky-neon)] p-4">
           <p className="buky-label text-[11px] text-[var(--buky-neon)]">{pt.patrocinio.gratis}</p>
-          <p className="mt-3 text-[15px] leading-snug">{pt.patrocinio.gratisTexto}</p>
+          <p className="mt-3 text-[15px] leading-snug">Kit mensal por convite. Envie uma foto e sua história.</p>
           <div className="mt-auto">
-            <p className="text-xs text-[var(--buky-faint)]">{pt.patrocinio.voceGanha}</p>
+            <p className="text-xs text-[var(--buky-faint)]">Por convite</p>
             <p className="font-buky mt-1 text-[28px] text-[var(--buky-neon)]">{pt.patrocinio.kit}</p>
           </div>
         </div>
@@ -74,6 +88,7 @@ export default function Patrocinio() {
           <p className="mt-3 text-[15px] leading-snug text-[var(--buky-muted)]">
             {premium.isLoading ? pt.comum.carregando : premium.isError || !premium.data ? pt.comum.erro : premium.data.state === "locked_history" ? texto3buk.locked_history(Math.max(0, premium.data.min_history - premium.data.history_total)) : texto3buk[premium.data.state]}
           </p>
+          <p className="mt-2 text-xs text-[var(--buky-muted)]">Edição trimestral para Premium, sem mínimo de Bukys.</p>
           <div className="mt-auto">
             <p className="font-buky mt-1 text-[24px]">{texto3buk.titulo}</p>
             {premium.data?.state === "applied" && premium.data.application && <p className="text-xs">{texto3buk.status[premium.data.application.status]}</p>}
@@ -83,23 +98,29 @@ export default function Patrocinio() {
         </div>
       </div>
 
-      {falta > 0 && st ? (
+      {kit.isLoading ? <p className="mt-6">Carregando convite...</p> : kit.isError || !kit.data ? <p className="mt-6">Não foi possível verificar o convite. <button type="button" className="text-[var(--buky-neon)]" onClick={() => void kit.refetch()}>Tentar novamente</button></p> : falta > 0 ? (
         <div className="mt-6 rounded-[20px] border border-[var(--buky-line)] bg-[#111] p-4">
           <p className="flex items-center gap-2 text-[15px] font-semibold">
-            <Lock size={15} className="text-[var(--buky-muted)]" /> {pt.patrocinio.bloqueado(st.sponsorship_min)}
+            <Lock size={15} className="text-[var(--buky-muted)]" /> {pt.patrocinio.bloqueado(kit.data.minimum)}
           </p>
-          <div className="mt-3 h-2 overflow-hidden rounded-full bg-[#1c1c1c]" role="progressbar" aria-valuemin={0} aria-valuemax={st.sponsorship_min} aria-valuenow={st.found_total}>
-            <div className="h-full rounded-full bg-[var(--buky-neon)]" style={{ width: `${Math.min(100, (st.found_total / st.sponsorship_min) * 100)}%` }} />
+          <div className="mt-3 h-2 overflow-hidden rounded-full bg-[#1c1c1c]" role="progressbar" aria-valuemin={0} aria-valuemax={kit.data.minimum} aria-valuenow={Math.min(kit.data.found_total, kit.data.minimum)}>
+            <div className="h-full rounded-full bg-[var(--buky-neon)]" style={{ width: `${Math.min(100, (kit.data.found_total / kit.data.minimum) * 100)}%` }} />
           </div>
-          <p className="mt-2 text-[13px] leading-snug text-[var(--buky-muted)]">{pt.patrocinio.bloqueadoTexto(falta, st.sponsorship_min)}</p>
+          <p className="mt-2 text-[13px] leading-snug text-[var(--buky-muted)]">Faltam {falta} Bukys encontrados. Bukys recebidos de presente não contam. A participação também depende de convite.</p>
         </div>
+      ) : !kit.data.invited ? (
+        <p className="mt-6 text-sm text-[var(--buky-muted)]">Você já atingiu 100 Bukys encontrados. Aguarde o convite para o Kit deste mês.</p>
       ) : (
         <button type="button" className="buky-btn mt-6" onClick={participar}>
-          {pt.patrocinio.participar} <ArrowUpRight size={18} />
+          {kit.data.participation_id ? "Continuar participação do Kit" : "Você foi convidado para o Kit — participar"} <ArrowUpRight size={18} />
         </button>
       )}
 
-      <button type="button" className="buky-btn mt-4" onClick={() => navigate("/app/cupons-parceiros")}>{pt.cuponsParceiros.titulo} <ArrowUpRight size={18} /></button>
+      <button type="button" className="buky-btn mt-4" onClick={() => navigate("/app/cupons-parceiros")}>Parceiros <ArrowUpRight size={18} /></button>
+
+      <section className="mt-6 pb-6 text-sm"><h2 className="font-semibold">Autorizações para “Já ganharam”</h2>
+        {consents.isLoading ? <p>Carregando...</p> : consents.isError ? <p>Não foi possível carregar as autorizações. <button type="button" onClick={() => void consents.refetch()}>Tentar novamente</button></p> : !consents.data?.length ? <p className="text-[var(--buky-muted)]">Nenhuma autorização ativa.</p> : consents.data.map((entry) => <div className="mt-2 flex items-center justify-between gap-3" key={`${entry.kind}-${entry.id}`}><span>{entry.label}</span><button type="button" className="text-[var(--buky-neon)]" onClick={() => void revokeConsent(entry)}>Retirar autorização</button></div>)}
+      </section>
 
       <Sheet open={choose} onClose={() => setChoose(false)} label={pt.patrocinio.escolha}>
         <p className="buky-label mb-3 text-[var(--buky-muted)]">{pt.patrocinio.escolha}</p>

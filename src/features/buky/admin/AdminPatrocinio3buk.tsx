@@ -9,7 +9,7 @@ import { signedVideo, useApplications, useCandidates, useEditions, useQuestions,
 type Draft = Pick<Edition, "name" | "starts_on" | "ends_on" | "status"> & { id?: string };
 const empty: Draft = { name: "", starts_on: "", ends_on: "", status: "closed" };
 
-function ApplicationCard({ item, save, busy }: { item: Application; save: (id: string, status: ApplicationStatus, note: string) => Promise<void>; busy: boolean }) {
+function ApplicationCard({ item, save, setReceived, busy }: { item: Application; save: (id: string, status: ApplicationStatus, note: string) => Promise<void>; setReceived: (id: string, received: boolean) => Promise<void>; busy: boolean }) {
   const [note, setNote] = useState(item.admin_note ?? "");
   const [value, setValue] = useState<ApplicationStatus>(item.status);
   const [video, setVideo] = useState("");
@@ -26,6 +26,7 @@ function ApplicationCard({ item, save, busy }: { item: Application; save: (id: s
     <Field label="Estado"><select className={inputCls} value={value} onChange={(e) => setValue(e.target.value as ApplicationStatus)}>{Object.entries(t.status).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></Field>
     <Field label="Nota da administração"><textarea className={inputCls} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
     <button type="button" className={btnPrimary} disabled={busy} onClick={() => void save(item.id, value, note)}>Salvar avaliação</button>
+    {item.status === "winner" && <button type="button" className={`${btnGhost} ml-2`} disabled={busy} onClick={() => void setReceived(item.id, !item.received_at)}>{item.received_at ? "Desmarcar entrega" : "Confirmar entrega"}</button>}
   </div>;
 }
 
@@ -50,6 +51,10 @@ export default function AdminPatrocinio3buk() {
   };
   const saveApplication = async (id: string, status: ApplicationStatus, note: string) => {
     try { await mutations.setStatus.mutateAsync({ id, status, note }); toast.success("Avaliação salva."); } catch (err) { toast.error(sponsorshipError(err)); }
+  };
+  const setReceived = async (id: string, received: boolean) => {
+    if (!await confirm({ title: received ? "Confirmar entrega" : "Desmarcar entrega", description: "O carrossel mostra apenas entregas confirmadas com autorização do atleta.", confirmLabel: "Confirmar" })) return;
+    try { await mutations.setReceived.mutateAsync({ id, received }); toast.success("Entrega atualizada."); } catch (err) { toast.error(sponsorshipError(err)); }
   };
   return <div className="space-y-4">
     {dialog}
@@ -83,7 +88,7 @@ export default function AdminPatrocinio3buk() {
       <h3 className="text-lg font-bold">Participações</h3>
       {applications.isLoading && <p>Carregando…</p>}{applications.isError && <p>Não foi possível carregar as participações. <button type="button" onClick={() => applications.refetch()}>Tentar novamente</button></p>}
       {applications.data?.length === 0 && <p>Nenhuma participação enviada.</p>}
-      {applications.data?.map((a) => <ApplicationCard key={a.id} item={a} save={saveApplication} busy={mutations.setStatus.isPending} />)}
+      {applications.data?.map((a) => <ApplicationCard key={a.id} item={a} save={saveApplication} setReceived={setReceived} busy={mutations.setStatus.isPending || mutations.setReceived.isPending} />)}
     </>}
   </div>;
 }

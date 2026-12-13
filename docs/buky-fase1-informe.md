@@ -1,0 +1,64 @@
+# Fase 1 — informe de revisión
+
+Este documento describe el contenido del parche de `wt-buky-fase1` frente a `wt-buky-fase1-base`. No se ha aplicado SQL, hecho push/merge ni desplegado. La base se ha usado solo para comparar.
+
+## Archivos por bloque
+
+- **Bloque 1, límites y navegación inicial:** `src/config/features.ts`, `src/features/buky/routes.tsx`, `training/controller.ts`, `training/rules.ts`, `src/test/payments-flag.test.ts` y `supabase/manual-sql/buky/52_fase1_limites.sql`.
+- **Bloque 2, ranking mensual:** `53_ranking_mensual.sql`; `lib/monthlyRanking.ts`; `components/MonthlyRankingPanel.tsx`, `SendToCampaignSheet.tsx`, `HomeExtras.tsx`; `pages/Ranking.tsx`, `Bolsa.tsx`, `Inicio.tsx`, `Campanhas.tsx`; y `supabase/functions/send-notifications/logic.ts` y `logic_test.ts`.
+- **Bloque 3, administración:** `54_admin_ranking.sql`; `admin/AdminRanking.tsx`, `rankingApi.ts`, `AdminBuky.tsx` y `AdminCampanhas.tsx`; enlace del correo del Kit en `send-notifications`.
+- **Bloques 4 y 5, Kit, Patrocínio y carrusel:** `55_kit_patrocinio_flujo.sql`, `56_carrusel_ganadores.sql`; `pages/Patrocinio.tsx`, `Patrocinio3buk.tsx`, `Campanha.tsx`; `lib/sponsorship3buk.ts`; `components/HomeExtras.tsx`; `admin/AdminPatrocinio3buk.tsx`, `sponsorship3bukApi.ts`; `src/pages/admin/AdminWinners.tsx` y `i18n.ts`.
+- **Bloque 6 y revisión:** `components/BukyLayout.tsx`, `pages/Patrocinio.tsx`, revisión y correcciones de `53`, `54` y `55`, este informe y el parche `buky-fase1.patch`.
+
+## Orden SQL y efectos
+
+Primero deben existir los pasos anteriores, especialmente 15–51, el esquema de `public` y Storage, y las funciones de notificación. Ejecutar después, en orden:
+
+1. **52_fase1_limites.sql:** fija los límites de lanzamiento y elimina el mínimo de historial del Patrocínio Premium.
+2. **53_ranking_mensual.sql:** crea el ciclo mensual, movimientos, puntuación, instantáneas, anuncios y avisos; reemplaza el cuerpo del tick existente y deja de reiniciar saldos.
+3. **54_admin_ranking.sql:** añade tabla y acciones administrativas del ranking, cupones, Premium manual e invitaciones.
+4. **55_kit_patrocinio_flujo.sql:** hace depender Kit de invitación mensual y 100 Bukys encontrados; Patrocínio de Premium e invitación; limita el dato declarado del vídeo a 60 s; restringe la vía heredada de participaciones y exige que exista el objeto subido.
+5. **56_carrusel_ganadores.sql:** crea, si falta, `participations.prize_delivered` antes del trigger y la función del carrusel; añade consentimiento opcional revocable y comprobantes de entrega; publica solo receptores autorizados, sin vídeo.
+
+`52` actualiza sus valores deliberadamente en cada ejecución; los ajustes añadidos en `53` usan `ON CONFLICT DO NOTHING`. No se ha comprobado una segunda ejecución sobre una base real. No reaplicar pasos anteriores sobre 53–56 sin revisar qué funciones y permisos sobrescriben.
+
+## Supuestos y decisiones pendientes
+
+Los identificadores **P8, P9, P11, P12, P14, P15 y P16** no tienen una definición o correspondencia recuperable en los archivos y mensajes disponibles. No se les asigna un significado inventado: cada uno queda pendiente de contrastar con la lista original de decisiones.
+
+- El límite de 21 se aplica tanto a recolección como a la suma diaria enviada al ranking; esto último debe confirmarse. Los días de constancia usan pasadas premiadas de sesiones válidas y el total de días del mes.
+- Cierre y reapertura usan `buky_tz()`; el recordatorio usa Brasília. Si se habilitan envíos congelados por configuración, el servidor los atribuye al mes siguiente, pero la pantalla actual sigue bloqueando envíos congelados.
+- La firma de envío solicitada no tiene clave de idempotencia. Una respuesta perdida requiere consultar saldo y ranking antes de un nuevo intento.
+- Los cupones no acumulan una copia vigente **del mismo cupón** por usuario, como en 49. La asignación respeta stock, ciudad y límite mensual.
+- Activar Premium manual utiliza el paso 38: registra un pago manual aprobado y acredita el bono de cartera configurado. La desactivación de este panel solo afecta una concesión propia no prorrogada; no retira el bono.
+- Kit usa una invitación mensual y una participación por ciclo. Patrocínio admite como máximo una edición por trimestre calendario; las fechas las programa el administrador. Los vídeos son privados y se envía una sola grabación elegida.
+- Kit se considera entregado para el carrusel solo tras confirmación administrativa; Patrocínio requiere estado ganador y entrega confirmada. Los históricos sin vínculo, confirmación o consentimiento explícito no se muestran. Se usa la foto de perfil, no los archivos de evidencia.
+- El catálogo comunicado para producción no incluye `participations.prize_delivered`: 56 la crea con valor inicial `false`. La pantalla administrativa lee y actualiza esa columna después de 56. El guard de 55 no la incluye entre los campos editables por el atleta. No se migran automáticamente las posibles marcas antiguas guardadas en JSON de `photo_url`; deben revisarse antes de confirmar entregas históricas.
+- Se retiró el permiso de inserción genérica directa en `participations` para atletas y se limitaron sus actualizaciones a evidencias de Kit vinculadas. Esto puede interrumpir pantallas heredadas de otras campañas que antes usaban esa vía; deben migrarse o retirarse antes de aplicar.
+- PostgreSQL/Storage no inspeccionan aquí la duración real del archivo: se verifica que el objeto exista y que la duración **declarada** no supere 60 s. Una validación confiable requiere procesamiento servidor del archivo y debe impedir la publicación hasta aprobarla.
+- Las nuevas claves foráneas deben revisarse junto a la exclusión de cuenta del paso 46: el borrado y la conservación de auditoría con los nuevos registros no se han validado.
+
+## Pruebas
+
+- Typecheck `npx tsc --noEmit -p tsconfig.app.json`: correcto.
+- Build `npm run build`: correcto; Vite informa chunks grandes y datos de Browserslist antiguos.
+- ESLint de todos los archivos TypeScript tocados: sin errores; una advertencia existente de `react-refresh/only-export-components` en `routes.tsx`.
+- `libpg-query` 18.3.0: parseo SQL de 52–56, cuerpos SQL y funciones PL/pgSQL y bloque `DO` correctos, repetido tras agregar `prize_delivered`. Se corrigió un `CASE` en 53 detectado por el parser. La comprobación estática confirma que la columna se crea antes de usarse y no está en la lista editable por el atleta. El parseo no valida nombres, tipos, permisos ni comportamiento real del esquema desplegado.
+- Se contrastaron las referencias de 52–56 con las columnas de producción facilitadas y con los SQL anteriores. Las tablas creadas por 53–56 están ordenadas antes de su uso. El catálogo facilitado es parcial y no acredita las funciones auxiliares, restricciones únicas, objetos `storage`/`cron` ni las columnas omitidas con puntos suspensivos; deben comprobarse en una base aislada antes de aplicar. No se ejecutaron consultas sobre la base de producción en esta revisión.
+- Vitest de Inicio y lógica de Patrocínio con `--pool=threads`: no arrancó por `spawn EPERM` de esbuild en este entorno.
+- Sin ejecución en PostgreSQL, prueba de RLS, test de concurrencia, correo real, navegador integrado ni despliegue. El parser no sustituye estas pruebas.
+- La eliminación de los temporales del parser fue rechazada por la política del entorno. Se movieron a `_to_delete`, carpeta excluida del parche.
+- `git apply --check` del parche sobre una copia de la base: correcto. La copia de verificación queda en `_to_delete` y no se incluye en el parche.
+
+## Checklist antes de aplicar
+
+- [ ] Confirmar P8, P9, P11, P12, P14, P15 y P16 y los supuestos de límites, ciclo, cupones y Premium.
+- [ ] En una base aislada con copia representativa, verificar columnas, tipos, funciones, roles, políticas y prerrequisitos 15–51; aplicar 52–56 en orden dos veces.
+- [ ] Comprobar el comportamiento de la nueva columna `prize_delivered`, que los atletas no puedan editarla y que un administrador registre o desmarque la entrega; revisar las marcas históricas en JSON antes de cualquier migración de datos.
+- [ ] Probar con cuentas atleta, otro atleta, administrador y servicio: inserción genérica denegada, inicio Kit sin/con invitación y 99/100 encontrados, actualización propia de evidencia y bloqueo de cambios de estado/entrega ajenos.
+- [ ] Probar envío, saldo, empates, cambio de plan/ciudad, mes corto y bisiesto, concurrencia, recordatorio y cierre/reapertura con cron de 5 minutos y zona horaria configurada.
+- [ ] Probar cupón activo/vencido, duplicados y stock; revisar efectos económicos y revocación de Premium manual; confirmar invitaciones y preferencias de correo.
+- [ ] Probar duración real con un servicio servidor, intentos simultáneos, bucket privado y acceso exclusivo del admin al vídeo.
+- [ ] Probar consentimiento inicial, retirada posterior, Kit y Patrocínio sin/con entrega confirmada; verificar que el carrusel nunca devuelve vídeo ni datos no consentidos.
+- [ ] Revisar rutas genéricas heredadas afectadas y exclusión de cuenta con todos los registros y claves foráneas nuevos.
+- [ ] Ejecutar Vitest en un entorno sin el bloqueo de esbuild y validar visualmente en móvil y escritorio antes de autorizar aplicación o despliegue.

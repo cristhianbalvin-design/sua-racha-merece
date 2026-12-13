@@ -25,6 +25,12 @@ export function renderNotice(notice: Notice): { subject: string; html: string; t
   }
   const url = notice.kind === "premium_expiring"
     ? "https://www.3buk.com/app/perfil/saldo"
+    : ["ranking_top3_announced", "ranking_last_day_reminder"].includes(notice.kind)
+      ? "https://www.3buk.com/app/ranking"
+    : notice.kind === "buky_sponsorship_invite"
+      ? "https://www.3buk.com/app/patrocinio-3buk"
+    : notice.kind === "buky_kit_invite"
+      ? "https://www.3buk.com/app/patrocinio"
     : notice.kind.startsWith("shop_")
       ? "https://www.3buk.com/app/loja/pedidos"
       : "https://www.3buk.com/app/campanhas";

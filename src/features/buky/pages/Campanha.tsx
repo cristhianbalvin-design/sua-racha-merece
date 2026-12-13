@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronLeft, ImagePlus, Instagram } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
-import { apiAddParticipation, apiGetCampaignById } from "@/lib/mockApi";
+import { apiGetCampaignById } from "@/lib/mockApi";
 import { isCampaignUnavailable } from "@/lib/campaignSharing";
 import { submitParticipationEvidence } from "@/lib/participationEvidence";
 import { supabase } from "@/lib/supabase";
@@ -12,7 +12,7 @@ import { pt } from "../i18n";
 import { Spinner } from "../components/ui";
 import { KitTimeline } from "../components/KitTimeline";
 import { isKitStage } from "../lib/kitTimeline";
-import { useMyStatus } from "../lib/hooks";
+import { useKitStatus } from "../lib/sponsorship3buk";
 
 const P = pt.patrocinio;
 type PhotoRef = { id: string; imageUrl: string };
@@ -25,12 +25,12 @@ const fmtDay = (d?: string) => {
 async function myParticipation(userId: string, campaignId: string) {
   const { data, error } = await supabase
     .from("participations")
-    .select("id, status")
+    .select("id, status, buky_carousel_consent")
     .eq("user_id", userId)
     .eq("campaign_id", campaignId)
     .maybeSingle();
   if (error) throw error;
-  return data as { id: string; status: string } | null;
+  return data as { id: string; status: string; buky_carousel_consent: boolean } | null;
 }
 
 /** Foto del buscador de Fotos → archivo, para enviarla como evidencia. */
@@ -64,7 +64,7 @@ export default function Campanha() {
       return data as { stage: unknown } | null;
     },
   });
-  const { data: st } = useMyStatus();
+  const kit = useKitStatus();
   const { data: part, isLoading: loadingPart } = useQuery({
     queryKey: ["buky", "participation", id, user?.id],
     queryFn: () => myParticipation(user!.id, id),
@@ -78,6 +78,7 @@ export default function Campanha() {
   const [touched, setTouched] = useState(false);
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
+  const [consent, setConsent] = useState(false);
   const photoRef = useRef<HTMLInputElement>(null);
   const igRef = useRef<HTMLInputElement>(null);
 
@@ -90,9 +91,8 @@ export default function Campanha() {
   const photoUrl = useMemo(() => (photo ? URL.createObjectURL(photo) : fromFotos?.imageUrl ?? null), [photo, fromFotos?.imageUrl]);
   const igUrl = useMemo(() => (igShot ? URL.createObjectURL(igShot) : null), [igShot]);
 
-  if (isLoading || loadingPart) return <Spinner label={pt.comum.carregando} />;
-  // Fase 1: sin los Bukys históricos necesarios vuelve a Patrocínio, que muestra cuánto falta
-  if (st && !st.tester && st.found_total < st.sponsorship_min && !part) return <Navigate to="/app/patrocinio" replace />;
+  if (isLoading || loadingPart || kit.isLoading) return <Spinner label={pt.comum.carregando} />;
+  if (!part && (kit.isError || !kit.data || !kit.data.invited || kit.data.found_total < kit.data.minimum)) return <Navigate to="/app/patrocinio" replace />;
 
   const back = (
     <button type="button" onClick={() => navigate("/app/patrocinio")} aria-label={pt.comum.voltar} className="-ml-1 p-1">
@@ -127,14 +127,13 @@ export default function Campanha() {
     if (!user || !photo) return;
     setSending(true);
     try {
-      let current = part ?? (await myParticipation(user.id, id));
-      if (!current) {
-        const created = await apiAddParticipation({ userId: user.id, campaignId: id, participationStatus: "Em curso", photo: "", instagram: false });
-        if (!created) throw new Error(pt.comum.erro);
-        current = { id: created.id, status: "Em curso" };
-      }
+      const { data: begun, error: beginError } = await supabase.rpc("buky_kit_begin", { p_campaign_id: id });
+      if (beginError) throw beginError;
+      const participationId = (begun as { id: string }).id;
+      const { error: consentError } = await supabase.rpc("buky_kit_set_carousel_consent", { p_participation_id: participationId, p_consent: consent });
+      if (consentError) throw consentError;
       await submitParticipationEvidence({
-        participationId: current.id,
+        participationId,
         userId: user.id,
         expectedStatus: "Em curso",
         photos: [photo],
@@ -144,12 +143,19 @@ export default function Campanha() {
       });
       setSent(true);
       void qc.invalidateQueries({ queryKey: ["buky", "participation", id] });
+      void qc.invalidateQueries({ queryKey: ["buky", "kit-status"] });
       window.scrollTo({ top: 0 });
     } catch (err) {
       toast.error(err instanceof Error && err.message ? err.message : pt.comum.erro);
     } finally {
       setSending(false);
     }
+  };
+  const changeConsent = async (value: boolean) => {
+    if (!part) return;
+    const { error } = await supabase.rpc("buky_kit_set_carousel_consent", { p_participation_id: part.id, p_consent: value });
+    if (error) { toast.error("Não foi possível atualizar a autorização."); return; }
+    void qc.invalidateQueries({ queryKey: ["buky", "participation", id] });
   };
 
   const hero = campaign.imageUrlMobile || campaign.imageUrl;
@@ -192,6 +198,7 @@ export default function Campanha() {
             <p className="mt-2 text-sm text-[var(--buky-muted)]">
               {sent ? P.emAvaliacao : P.status[part?.status ?? ""] ?? P.emAvaliacao}
             </p>
+            {part && kit.data?.participation_id === part.id && <label className="mt-4 flex items-start gap-2 text-left text-sm"><input type="checkbox" checked={part.buky_carousel_consent} onChange={(e) => void changeConsent(e.target.checked)} /><span>Autorizo a exibição do meu apelido, cidade e foto de perfil em “Já ganharam” se eu receber o Kit.</span></label>}
             <Link to="/app/patrocinio" className="buky-btn buky-btn-ghost mt-6">{P.voltar}</Link>
           </div>
         ) : (
@@ -264,6 +271,7 @@ export default function Campanha() {
               </section>
             )}
 
+            <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /><span>Autorizo, opcionalmente, a exibição do meu apelido, cidade e foto de perfil em “Já ganharam”, caso eu receba o Kit. Posso retirar a autorização.</span></label>
             <button type="submit" className="buky-btn" disabled={sending}>
               {sending ? P.enviando : P.enviar}
             </button>
