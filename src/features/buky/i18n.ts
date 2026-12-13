@@ -657,8 +657,8 @@ export const patrocinio3buk = {
     no_recording: "Faça uma gravação antes de enviar.", attempts_exhausted: "Você já usou as três gravações.",
     question_not_assigned: "A pergunta ainda não foi atribuída.", no_questions: "Não há perguntas disponíveis no momento.",
     authentication_required: "Entre na sua conta para continuar.", invalid_question: "A pergunta deve ter entre 5 e 500 caracteres.", question_not_found: "Pergunta não encontrada.",
-    edition_limit_reached: "Já existe uma edição neste trimestre.",
-    edition_not_quarterly: "A edição deve começar e terminar no mesmo trimestre.",
+    edition_limit_reached: "Já existe uma edição neste período.",
+    edition_not_in_period: "A edição deve começar e terminar no mesmo período.",
   } as Record<string, string>,
   erroGenerico: "Não foi possível concluir. Tente novamente.",
 };

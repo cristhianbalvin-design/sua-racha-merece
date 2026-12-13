@@ -62,3 +62,14 @@ Los identificadores **P8, P9, P11, P12, P14, P15 y P16** no tienen una definici�
 - [ ] Probar consentimiento inicial, retirada posterior, Kit y Patrocínio sin/con entrega confirmada; verificar que el carrusel nunca devuelve vídeo ni datos no consentidos.
 - [ ] Revisar rutas genéricas heredadas afectadas y exclusión de cuenta con todos los registros y claves foráneas nuevos.
 - [ ] Ejecutar Vitest en un entorno sin el bloqueo de esbuild y validar visualmente en móvil y escritorio antes de autorizar aplicación o despliegue.
+
+## Paso 57 (ajustes de la segunda ronda del cliente, 12/12/2026)
+
+SQL `57_ajustes_ronda2.sql`, aplicado en producción y verificado. Todo es configurable en `app_settings`:
+
+- `sponsor3buk_editions_per_year` (por defecto 4): el período de una edición es 12 / n meses, alineado al año; una edición por período. Error nuevo `edition_not_in_period` (sustituye a `edition_not_quarterly`).
+- `sponsor3buk_requires_premium` (por defecto `false`): mientras Premium esté bloqueado, el admin puede invitar al Patrocínio a cualquier usuario. Con `true` vuelve la exigencia de Premium.
+- `admin_coupon_days` (por defecto 15): vigencia del cupón asignado por el admin (con tope en `valid_until` del cupón). No afecta a la vitrina pública ni al QR de 59 minutos.
+- `ranking_reset_saldo_al_cerrar` (por defecto `true`): al cerrar el mes se reinicia el saldo sin enviar con un movimiento `adjust` (`ref_type = ranking_reset`, tabla `buky_ranking_resets`). Se reinicia `least(saldo actual, saldo al cierre)`, así que los Bukys ganados entre las 12:00 y las 24:00 pasan al mes siguiente. No toca `found_total` ni `gift_total`. Límite heredado: `apply_buky_movement` rechaza movimientos de más de 100.000.
+
+Frontend: textos de `trimestral` a `por edición`, mapeo del error nuevo y candado de Patrocínio según el estado devuelto por el RPC.
