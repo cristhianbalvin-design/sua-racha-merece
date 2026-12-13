@@ -83,12 +83,12 @@ export default function Patrocinio() {
         </div>
         <div className="flex min-h-[170px] flex-col rounded-[22px] border border-dashed border-[#3a3a3a] p-4">
           <p className="buky-label flex items-center justify-between text-[11px] text-[var(--buky-muted)]">
-            {pt.patrocinio.premium} <Lock size={13} />
+            Por convite {premium.data?.state === "locked_free" && <Lock size={13} />}
           </p>
           <p className="mt-3 text-[15px] leading-snug text-[var(--buky-muted)]">
             {premium.isLoading ? pt.comum.carregando : premium.isError || !premium.data ? pt.comum.erro : premium.data.state === "locked_history" ? texto3buk.locked_history(Math.max(0, premium.data.min_history - premium.data.history_total)) : texto3buk[premium.data.state]}
           </p>
-          <p className="mt-2 text-xs text-[var(--buky-muted)]">Edição trimestral para Premium, sem mínimo de Bukys.</p>
+          <p className="mt-2 text-xs text-[var(--buky-muted)]">Participação por edição, sem mínimo de Bukys.</p>
           <div className="mt-auto">
             <p className="font-buky mt-1 text-[24px]">{texto3buk.titulo}</p>
             {premium.data?.state === "applied" && premium.data.application && <p className="text-xs">{texto3buk.status[premium.data.application.status]}</p>}
