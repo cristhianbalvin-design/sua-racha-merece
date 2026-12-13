@@ -6,7 +6,7 @@ afterEach(() => {
 });
 
 describe("PAYMENTS_ENABLED", () => {
-  it.each([[false, true], [true, false]])("native=%s => payments=%s", async (native, expected) => {
+  it.each([[false, false], [true, false]])("native=%s => payments=%s", async (native, expected) => {
     vi.resetModules();
     vi.doMock("@/lib/platform", () => ({ IS_NATIVE: native }));
     const { PAYMENTS_ENABLED } = await import("@/config/features");

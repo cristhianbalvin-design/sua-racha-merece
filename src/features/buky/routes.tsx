@@ -22,6 +22,7 @@ const Saldo = lazy(() => import("./pages/Saldo"));
 const CompletarPerfil = lazy(() => import("./pages/CompletarPerfil"));
 const CriarRota = lazy(() => import("./pages/CriarRota"));
 import { IS_NATIVE } from "@/lib/platform";
+import { PAYMENTS_ENABLED } from "@/config/features";
 import { NativeOnly } from "./components/NativeOnly";
 const Entrar = lazy(() => import("./pages/Entrar"));
 const Cadastro = lazy(() => import("./pages/Cadastro"));
@@ -84,7 +85,7 @@ export const bukyRoutes = (
       }
     />
     <Route path="/app/loja" element={<ProtectedRoute><S><BukyLayout /></S></ProtectedRoute>}>
-      <Route index element={IS_NATIVE ? <Navigate to="/app" replace /> : <S><Loja /></S>} />
+      <Route index element={!PAYMENTS_ENABLED ? <Navigate to="/app" replace /> : <S><Loja /></S>} />
     </Route>
     <Route
       path="/app"
@@ -176,7 +177,7 @@ export const bukyRoutes = (
         path="loja/produto/:slug"
         element={
           <S>
-            {IS_NATIVE ? <Navigate to="/app" replace /> : <Produto />}
+            {!PAYMENTS_ENABLED ? <Navigate to="/app" replace /> : <Produto />}
           </S>
         }
       />
@@ -184,7 +185,7 @@ export const bukyRoutes = (
         path="loja/carrinho"
         element={
           <S>
-            {IS_NATIVE ? <Navigate to="/app" replace /> : <Carrinho />}
+            {!PAYMENTS_ENABLED ? <Navigate to="/app" replace /> : <Carrinho />}
           </S>
         }
       />
@@ -192,7 +193,7 @@ export const bukyRoutes = (
         path="loja/pedidos"
         element={
           <S>
-            {IS_NATIVE ? <Navigate to="/app" replace /> : <Pedidos />}
+            {!PAYMENTS_ENABLED ? <Navigate to="/app" replace /> : <Pedidos />}
           </S>
         }
       />
@@ -200,7 +201,7 @@ export const bukyRoutes = (
         path="loja/pedido/:id"
         element={
           <S>
-            {IS_NATIVE ? <Navigate to="/app" replace /> : <Pedido />}
+            {!PAYMENTS_ENABLED ? <Navigate to="/app" replace /> : <Pedido />}
           </S>
         }
       />

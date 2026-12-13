@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { apiGetAdminWinners, apiUpdateParticipation, apiGetParticipations, apiGetUsers, apiGetCampaigns } from '@/lib/mockApi';
+import { apiGetAdminWinners, apiGetParticipations, apiGetUsers, apiGetCampaigns } from '@/lib/mockApi';
+import { supabase } from '@/lib/supabase';
 import { Participation, User, Campaign } from '@/data/mockData';
 import { Gift, Search, X } from 'lucide-react';
 import { toast } from 'sonner';
@@ -118,7 +119,7 @@ const AdminWinners = () => {
   const [filterSport, setFilterSport] = useState('');
   const [filterMonth, setFilterMonth] = useState('');
 
-  const [winnersList, setWinnersList] = useState<any[]>([]);
+  const [winnersList, setWinnersList] = useState<Awaited<ReturnType<typeof apiGetAdminWinners>>>([]);
   const [allParts, setAllParts] = useState<Participation[]>([]);
   const [usersList, setUsersList] = useState<User[]>([]);
   const [campsList, setCampsList] = useState<Campaign[]>([]);
@@ -143,9 +144,10 @@ const AdminWinners = () => {
 
   const markDelivered = async (id: string, currentStatus: boolean) => {
     const newStatus = !currentStatus;
+    const { data, error } = await supabase.from('participations').update({ prize_delivered: newStatus }).eq('id', id).select('id').maybeSingle();
+    if (error || !data) { toast.error('Não foi possível atualizar a entrega.'); return; }
     setWinnersList(prev => prev.map(w => w.id === id ? { ...w, prizeDelivered: newStatus } : w));
     if (newStatus) toast.success('Prêmio marcado como entregue!');
-    await apiUpdateParticipation(id, { prizeDelivered: newStatus });
   };
 
   // ── Unique filter options ──────────────────────────────────────

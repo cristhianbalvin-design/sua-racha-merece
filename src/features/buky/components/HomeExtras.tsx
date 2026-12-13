@@ -1,20 +1,14 @@
 import { Link } from "react-router-dom";
 import { Trophy } from "lucide-react";
 import { pt } from "../i18n";
-import { useCityRanking, useSponsorshipWinners } from "../lib/hooks";
+import { useSponsorshipWinners } from "../lib/hooks";
+import MonthlyRankingPanel from "./MonthlyRankingPanel";
 import type { SponsorWinner } from "../lib/api";
 
 const I = pt.inicio;
-const isVideo = (u: string) => /\.(mp4|mov|webm|m4v)(\?|$)/i.test(u);
-const MEDAL = ["#ffd54a", "#c9d1d9", "#d39058"];
 
-/**
- * Debajo del mapa en Início (observación 5 del 7/11): carrusel con quienes ya ganaron patrocinio y
- * el ranking de los 3 primeros de la ciudad (nombre corto, foto y Bukys recogidos corriendo).
- */
-export default function HomeExtras({ cityCode }: { cityCode?: number | null }) {
+export default function HomeExtras() {
   const { data: winners = [] } = useSponsorshipWinners();
-  const { data: ranking } = useCityRanking(cityCode);
 
   return (
     <div className="space-y-7 pt-2">
@@ -32,66 +26,20 @@ export default function HomeExtras({ cityCode }: { cityCode?: number | null }) {
         </details>
       )}
 
-      {ranking && (
-        <section aria-label="Ranking mensal" className="mx-6 rounded-2xl border border-[var(--buky-line)] bg-[#111] p-4">
-          <h2 className="buky-label text-[var(--buky-neon)]">Ranking de {new Date(`${ranking.period}-01T12:00:00`).toLocaleDateString("pt-BR", { month: "long" })}{ranking.city && <span className="text-[var(--buky-muted)]"> · {ranking.city}</span>}</h2>
-          {ranking.top.length === 0 ? (
-            <p className="mt-3 text-sm text-[var(--buky-muted)]">{I.rankingVazio}</p>
-          ) : (
-            <ol className="mt-2">
-              {ranking.top.map((r) => (
-                <li key={`${r.pos}-${r.initials}`} className={`buky-row flex items-center gap-3 py-3 ${r.me ? "text-[var(--buky-neon)]" : ""}`}>
-                  <span
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[14px] font-bold text-[#050505]"
-                    style={{ background: MEDAL[r.pos - 1] ?? "#555" }}
-                    aria-label={`${r.pos}º`}
-                  >
-                    {r.pos}
-                  </span>
-                  <Avatar url={r.avatar_url} name={r.initials} />
-                  <span className="min-w-0 flex-1 truncate text-[16px] font-semibold">
-                    {r.initials}{r.nickname && <span className="text-[var(--buky-neon)]"> · @{r.nickname}</span>}
-                    {r.me && <span className="ml-1 text-[12px] font-normal text-[var(--buky-muted)]">({I.voce})</span>}
-                  </span>
-                  <span className="font-buky shrink-0 text-[22px] leading-none">{r.bukys}</span>
-                </li>
-              ))}
-            </ol>
-          )}
-          {ranking.me && !ranking.top.some((r) => r.me) && (
-            <p className="mt-2 rounded-xl bg-[#111] px-3 py-2.5 text-[13px] text-[var(--buky-muted)]">Você · {ranking.me.pos}º · {ranking.me.bukys} Bukys</p>
-          )}
-          <Link to="/app/ranking" className="mt-3 inline-block text-sm font-semibold text-[var(--buky-neon)]">{pt.ranking.verCompleto}</Link>
-        </section>
-      )}
+      <section className="mx-6 rounded-2xl border border-[var(--buky-line)] bg-[#111] p-4">
+        <h2 className="buky-label text-[var(--buky-neon)]">Ranking mensal</h2>
+        <MonthlyRankingPanel />
+        <Link to="/app/ranking" className="mt-3 inline-block text-sm font-semibold text-[var(--buky-neon)]">{pt.ranking.verCompleto}</Link>
+      </section>
     </div>
   );
 }
 
-function Avatar({ url, name }: { url: string | null; name: string }) {
-  return url ? (
-    <img src={url} alt="" loading="lazy" className="h-9 w-9 shrink-0 rounded-full object-cover" />
-  ) : (
-    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#1c1c1c] text-[14px] font-bold text-[var(--buky-muted)]">
-      {name.slice(0, 1)}
-    </span>
-  );
-}
-
 function WinnerCard({ w }: { w: SponsorWinner }) {
-  const img = w.media.find((u) => !isVideo(u));
-  const video = !img ? w.media.find(isVideo) : undefined;
   return (
     <li className="w-[80%] max-w-[340px] shrink-0 snap-start overflow-hidden rounded-[20px] border border-[var(--buky-line)] bg-[#111]">
       <div className="relative aspect-[4/3] overflow-hidden bg-[#1a1a1a]">
-        {img ? (
-          <>
-            <img src={img} alt="" aria-hidden="true" className="absolute inset-0 h-full w-full scale-110 object-cover opacity-40 blur-lg" />
-            <img src={img} alt="" loading="lazy" className="relative h-full w-full object-contain" />
-          </>
-        ) : video ? (
-          <video src={video} muted playsInline preload="metadata" className="h-full w-full object-contain" />
-        ) : w.avatar_url ? (
+        {w.avatar_url ? (
           <>
             <img src={w.avatar_url} alt="" aria-hidden="true" className="absolute inset-0 h-full w-full scale-110 object-cover opacity-40 blur-lg" />
             <img src={w.avatar_url} alt="" loading="lazy" className="relative h-full w-full object-contain" />
@@ -102,14 +50,12 @@ function WinnerCard({ w }: { w: SponsorWinner }) {
           </span>
         )}
         <span className="absolute left-3 top-3 flex items-center gap-1 rounded-full bg-[var(--buky-neon)] px-2 py-0.5 text-[11px] font-bold text-[#050505]">
-          <Trophy size={12} /> {I.patrocinado}
+          <Trophy size={12} /> {w.campaign}
         </span>
       </div>
       <div className="p-3">
         <p className="truncate text-[16px] font-semibold">{w.name}</p>
         {w.city && <p className="truncate text-[12px] text-[#cfcfcf]">{w.city}</p>}
-        <p className="line-clamp-2 text-[13px] font-semibold leading-snug">{w.prize ?? w.campaign}</p>
-        <p className="mt-0.5 truncate text-[11px] text-[var(--buky-muted)]">{w.campaign}</p>
       </div>
     </li>
   );

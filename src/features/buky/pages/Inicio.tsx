@@ -23,6 +23,7 @@ import PlanSeal from "../components/PlanSeal";
 import StartSheet from "../components/StartSheet";
 import CouponList from "../components/CouponList";
 import HomeExtras from "../components/HomeExtras";
+import SendToCampaignSheet from "../components/SendToCampaignSheet";
 import { ProfileAvatar, Sheet } from "../components/ui";
 import {
   useBukyProfile,
@@ -83,6 +84,7 @@ export default function Inicio() {
   };
   const [askStart, setAskStart] = useState(false);
   const [showCoupons, setShowCoupons] = useState(false);
+  const [sendingBukys, setSendingBukys] = useState(false);
   const [starting, setStarting] = useState(false);
 
   const route = routes.find((r) => r.id === routeId) ?? routes[0] ?? null;
@@ -305,7 +307,9 @@ export default function Inicio() {
         </div> : <div className="absolute inset-x-0 bottom-[100px] px-6"><OpenInApp path="/app/treino" /></div>}
       </div>
       {shop.data && <Link to="/app/loja" className="mx-6 mb-5 block rounded-2xl border border-[var(--buky-line)] bg-[#111] p-5 text-lg font-semibold">Loja 3buk →</Link>}
-      <HomeExtras cityCode={profile?.city_code} />
+      <div className="mx-6 mb-5"><button type="button" className="buky-btn" disabled={!summary} onClick={() => setSendingBukys(true)}>Enviar Bukys ao ranking</button></div>
+      <HomeExtras />
+      <SendToCampaignSheet open={sendingBukys} balance={summary?.balance ?? 0} onClose={() => setSendingBukys(false)} />
 
       <Sheet
         open={appOnly}
@@ -393,8 +397,8 @@ export default function Inicio() {
         label={away ? pt.treino.cuponsDigitais : pt.treino.cupons}
       >
         <CouponList coupons={coupons} away={away} />
-        <Link to="/app/campanhas" className="buky-btn buky-btn-ghost mt-4">
-          {pt.treino.verSorteios}
+        <Link to="/app/ranking" className="buky-btn buky-btn-ghost mt-4">
+          Ver ranking mensal
         </Link>
       </Sheet>
     </div>

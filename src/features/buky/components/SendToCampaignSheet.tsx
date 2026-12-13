@@ -1,66 +1,96 @@
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { useAuth } from "@/contexts/AuthContext";
 import { Sheet } from "./ui";
-import { useSendToCampaign } from "../lib/hooks";
-import type { Campaign, CampaignPlan } from "../lib/api";
+import { CycleStatus } from "./MonthlyRankingPanel";
+import { cycleIsFrozen, getMonthCycle, useMonthCycle, useSendRanking } from "../lib/monthlyRanking";
 
 const errors: Record<string, string> = {
-  authentication_required: "Entre na sua conta para enviar Bukys.", invalid_amount: "Informe uma quantidade válida de Bukys.",
-  idempotency_key_required: "Não foi possível identificar o envio. Tente novamente.", city_required: "Cadastre sua cidade no perfil antes de enviar.",
-  campaign_not_found: "Campanha não encontrada.", idempotency_key_reused: "Este envio não pode ser alterado. Tente novamente.",
-  wrong_plan: "Esta campanha não corresponde ao seu plano.", campaign_closed: "Esta campanha já foi encerrada.",
-  campaign_not_open: "Os envios desta campanha não estão abertos.", free_single_send: "No Freemium, é permitido só um envio por campanha.",
-  insufficient_bukys: "Seu saldo de Bukys é insuficiente.", forbidden: "Você não tem permissão para este envio."
+  authentication_required: "Entre na sua conta para enviar Bukys.",
+  invalid_amount: "Informe uma quantidade válida de Bukys.",
+  city_required: "Cadastre sua cidade no perfil antes de enviar.",
+  insufficient_bukys: "Seu saldo de Bukys é insuficiente.",
+  daily_send_limit: "Você atingiu o limite diário de envio. Consulte a quantidade já enviada hoje.",
+  ranking_frozen: "O ranking está congelado. Tente novamente após a reabertura.",
+  ranking_cycle_changed: "O ciclo mudou. Atualize os dados antes de enviar.",
+  user_not_found: "Não foi possível encontrar seu perfil."
 };
-export default function SendToCampaignSheet({ campaign, balance, plan, resetOn, onClose }: { campaign: Campaign | null; balance: number; plan: CampaignPlan; resetOn: string | null; onClose: () => void }) {
-  const send = useSendToCampaign();
+
+export default function SendToCampaignSheet({ open, balance, onClose }: { open: boolean; balance: number; onClose: () => void }) {
+  const { user } = useAuth();
+  const cycle = useMonthCycle();
+  const send = useSendRanking();
+  const submitting = useRef(false);
   const [amount, setAmount] = useState(1);
-  const [confirmed, setConfirmed] = useState(false);
+  const [checking, setChecking] = useState(false);
   const [uncertain, setUncertain] = useState(false);
-  const attempt = useRef<{ campaignId: string; amount: number; key: string } | null>(null);
+  const [now, setNow] = useState(Date.now);
+  const storageKey = `buky-ranking-uncertain:${user?.id ?? ""}`;
   useEffect(() => {
-    if (!campaign) return;
-    // Un resultado incierto conserva la clave incluso al recargar la página.
-    try { attempt.current = JSON.parse(sessionStorage.getItem("buky-campaign-attempt") ?? "null"); } catch { attempt.current = null; }
-    if (attempt.current?.campaignId === campaign.id) { setAmount(attempt.current.amount); setUncertain(true); }
-    else { setAmount(Math.max(1, balance)); setUncertain(false); }
-    setConfirmed(false);
-  }, [campaign?.id, balance]);
-  if (!campaign) return null;
-  const locked = attempt.current?.campaignId === campaign.id;
-  const otherPending = !!attempt.current && !locked;
-  const change = (n: number) => setAmount(Math.max(1, Math.min(balance, Math.round(n))));
+    if (!open) return;
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    setAmount(Math.max(1, Math.min(balance, 21)));
+    try { setUncertain(sessionStorage.getItem(storageKey) === "1"); } catch { setUncertain(false); }
+  }, [open, storageKey, balance]);
+  if (!open) return null;
+  const frozen = cycle.data ? cycleIsFrozen(cycle.data, now) : true;
+  const busy = checking || send.isPending;
+  const change = (n: number) => setAmount(Math.max(1, Math.min(balance, 21, Math.round(n))));
   const submit = async () => {
-    if (otherPending || !Number.isInteger(amount) || amount < 1 || (!locked && amount > balance)) return;
-    attempt.current ??= { campaignId: campaign.id, amount, key: crypto.randomUUID() };
-    sessionStorage.setItem("buky-campaign-attempt", JSON.stringify(attempt.current));
+    if (submitting.current || busy || uncertain || !Number.isInteger(amount) || amount < 1 || amount > balance || amount > 21) return;
+    submitting.current = true;
+    setChecking(true);
+    let current;
+    try { current = await getMonthCycle(); } catch { toast.error("Não foi possível verificar o ciclo. Tente novamente."); setChecking(false); submitting.current = false; return; }
+    if (cycleIsFrozen(current, Date.now())) { toast.error("O ranking está congelado."); void cycle.refetch(); setChecking(false); submitting.current = false; return; }
+    // A RPC não recebe chave de idempotência. Ao perder a resposta, não repetir automaticamente.
+    try { sessionStorage.setItem(storageKey, "1"); } catch { /* Mantém o bloqueio nesta tela se a resposta for incerta. */ }
+    setUncertain(true);
+    setChecking(false);
     try {
-      await send.mutateAsync({ campaignId: attempt.current.campaignId, amount: attempt.current.amount, idempotencyKey: attempt.current.key });
-      attempt.current = null; sessionStorage.removeItem("buky-campaign-attempt"); setUncertain(false); onClose(); toast.success("Bukys enviados para a campanha!");
-    } catch (e) {
-      const message = e instanceof Error ? e.message : String((e as { message?: string })?.message ?? "");
+      await send.mutateAsync(amount);
+      try { sessionStorage.removeItem(storageKey); } catch { /* Sem armazenamento disponível. */ }
+      setUncertain(false);
+      onClose();
+      toast.success("Bukys enviados para o ranking mensal!");
+    } catch (error) {
+      const message = String((error as { message?: string })?.message ?? "");
       const code = Object.keys(errors).find((key) => message.includes(key));
-      if (code) { attempt.current = null; sessionStorage.removeItem("buky-campaign-attempt"); setUncertain(false); toast.error(errors[code]); }
-      else { setUncertain(true); toast.error("Não foi possível confirmar o envio. Tente novamente com a mesma quantidade."); }
+      if (code) {
+        try { sessionStorage.removeItem(storageKey); } catch { /* Sem armazenamento disponível. */ }
+        setUncertain(false);
+        toast.error(errors[code]);
+        void cycle.refetch();
+      } else {
+        toast.error("Não foi possível confirmar o envio. Confira seu saldo e o ranking antes de tentar novamente.");
+      }
+    } finally {
+      submitting.current = false;
     }
   };
-  return <Sheet open onClose={() => { if (!send.isPending) onClose(); }} label={campaign.name}>
+  return <Sheet open onClose={() => { if (!busy) onClose(); }} label="Enviar para o ranking mensal">
     <div className="max-h-[75svh] overflow-auto">
-      <p className="buky-label text-[var(--buky-neon)]">{campaign.name}</p><h2 className="font-buky mt-1 text-[32px]">Quantos Bukys enviar?</h2>
-      <p className="text-sm text-[var(--buky-muted)]">Saldo disponível: {balance} Bukys</p>
+      <p className="buky-label text-[var(--buky-neon)]">Ranking mensal</p>
+      <h2 className="font-buky mt-1 text-[32px]">Quantos Bukys enviar?</h2>
+      <p className="text-sm text-[var(--buky-muted)]">Saldo disponível: {balance} Bukys · limite diário de envio: 21 Bukys</p>
+      {cycle.data && <CycleStatus cycle={cycle.data} />}
+      {cycle.isError && <p className="mt-3 text-sm">Não foi possível verificar o ciclo. <button type="button" className="text-[var(--buky-neon)]" onClick={() => void cycle.refetch()}>Tentar novamente</button></p>}
+      {balance < 1 && <p className="mt-3 text-sm text-[#ffd27a]">Você não tem Bukys disponíveis para enviar.</p>}
       <div className="mt-4 flex items-center justify-between gap-3">
-        <button type="button" aria-label="Diminuir" className="h-12 w-12 rounded-full border border-[var(--buky-line)]" disabled={locked || amount <= 1} onClick={() => change(amount - 1)}>−</button>
-        <input aria-label="Quantidade de Bukys" type="number" min={1} max={balance} value={amount} disabled={locked} onChange={(e) => setAmount(Number(e.target.value))} className="w-32 bg-transparent text-center font-buky text-5xl text-[var(--buky-neon)]" />
-        <button type="button" aria-label="Aumentar" className="h-12 w-12 rounded-full border border-[var(--buky-line)]" disabled={locked || amount >= balance} onClick={() => change(amount + 1)}>+</button>
+        <button type="button" aria-label="Diminuir" className="h-12 w-12 rounded-full border border-[var(--buky-line)]" disabled={busy || uncertain || amount <= 1} onClick={() => change(amount - 1)}>−</button>
+        <input aria-label="Quantidade de Bukys" type="number" min={1} max={Math.min(balance, 21)} value={amount} disabled={busy || uncertain || balance < 1} onChange={(e) => setAmount(Number(e.target.value))} className="w-32 bg-transparent text-center font-buky text-5xl text-[var(--buky-neon)]" />
+        <button type="button" aria-label="Aumentar" className="h-12 w-12 rounded-full border border-[var(--buky-line)]" disabled={busy || uncertain || amount >= Math.min(balance, 21)} onClick={() => change(amount + 1)}>+</button>
       </div>
-      <div className="mt-3 flex gap-2">{[["Metade", Math.ceil(balance / 2)], ["Tudo", balance]].map(([label, value]) => <button key={label} type="button" disabled={locked || balance < 1} className="flex-1 rounded-full border border-[var(--buky-line)] p-2" onClick={() => change(Number(value))}>{label}</button>)}</div>
-      {plan === "free" && <label className="mt-4 flex gap-2 text-sm"><input type="checkbox" checked={confirmed} disabled={locked} onChange={(e) => setConfirmed(e.target.checked)} /> No Freemium, só um envio por campanha. Confirmo que não poderei desfazer este envio.</label>}
-      <p className="mt-3 text-sm text-[var(--buky-muted)]">{resetOn ? `O saldo será zerado ao fim da campanha, em ${formatCampaignDate(resetOn)}; seu histórico não diminui.` : "O saldo é zerado ao fim de cada campanha; seu histórico não diminui."}</p>
-      {otherPending && <p className="mt-2 text-sm text-[#ffd27a]">Há um envio pendente em outra campanha. Volte a ela para confirmar o envio.</p>}
-      {uncertain && <p className="mt-2 text-sm text-[#ffd27a]">Confirme o envio pendente antes de alterar a quantidade.</p>}
+      <div className="mt-3 flex gap-2">{[["Metade", Math.ceil(balance / 2)], ["Até 21", balance]].map(([label, value]) => <button key={label} type="button" disabled={busy || uncertain || balance < 1} className="flex-1 rounded-full border border-[var(--buky-line)] p-2" onClick={() => change(Number(value))}>{label}</button>)}</div>
+      <p className="mt-3 text-sm text-[var(--buky-muted)]">O saldo não enviado permanece na sua bolsa para o próximo mês. O limite diário considera envios anteriores.</p>
+      {uncertain && <div className="mt-3 rounded-xl border border-[#866b2d] p-3 text-sm text-[#ffd27a]"><p>Não foi possível confirmar o último envio. Confira seu saldo e sua posição antes de enviar novamente; uma nova tentativa pode criar outro envio.</p><button type="button" className="mt-2 font-semibold underline" onClick={() => { try { sessionStorage.removeItem(storageKey); } catch { /* Sem armazenamento disponível. */ } setUncertain(false); }}>Já conferi meu saldo e ranking</button></div>}
     </div>
-    <button type="button" className="buky-btn mt-4" disabled={send.isPending || otherPending || (!confirmed && plan === "free" && !locked) || amount < 1 || (!locked && amount > balance) || !Number.isInteger(amount)} onClick={submit}>{send.isPending ? "Enviando..." : `Enviar ${amount} Bukys`}</button>
-    <button type="button" className="mt-2 w-full py-3 text-sm text-[var(--buky-muted)]" disabled={send.isPending} onClick={onClose}>Fechar</button>
+    <button type="button" className="buky-btn mt-4" disabled={busy || uncertain || frozen || cycle.isError || balance < 1 || amount < 1 || amount > balance || amount > 21 || !Number.isInteger(amount)} onClick={() => void submit()}>{busy ? "Enviando..." : `Enviar ${amount} Bukys`}</button>
+    <button type="button" className="mt-2 w-full py-3 text-sm text-[var(--buky-muted)]" disabled={busy} onClick={onClose}>Fechar</button>
   </Sheet>;
 }
-export function formatCampaignDate(date: string) { return date ? new Date(`${date.slice(0, 10)}T12:00:00Z`).toLocaleDateString("pt-BR", { timeZone: "UTC" }) : "—"; }

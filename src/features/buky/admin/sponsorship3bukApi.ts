@@ -5,7 +5,7 @@ import { sponsorshipKey, type ApplicationStatus } from "../lib/sponsorship3buk";
 export type Edition = { id: string; name: string; starts_on: string; ends_on: string; status: "open" | "closed"; created_at: string; invites: number; applications: number };
 export type Question = { id: string; question: string; active: boolean; created_at: string; assigned: number };
 export type Candidate = { pos: number; user_id: string; name: string; nickname: string | null; email: string | null; phone: string | null; city_code: string | null; history_total: number; invited: boolean; applied: boolean };
-export type Application = { id: string; status: ApplicationStatus; admin_note: string | null; created_at: string; video_path: string; video_seconds: number; question: string; user_id: string; name: string; nickname: string | null; email: string | null; phone: string | null; history_total: number };
+export type Application = { id: string; status: ApplicationStatus; admin_note: string | null; created_at: string; video_path: string; video_seconds: number; question: string; user_id: string; name: string; nickname: string | null; email: string | null; phone: string | null; history_total: number; received_at: string | null };
 const key = ["admin-buky", "sponsorship-3buk"] as const;
 async function rpc<T>(name: string, args?: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase.rpc(name, args);
@@ -24,7 +24,8 @@ export function useSponsorshipAdminMutations() {
   const deleteQuestion = useMutation({ mutationFn: (id: string) => rpc<boolean>("admin_buky_sponsorship_question_delete", { p_id: id }), onSuccess: refresh });
   const invite = useMutation({ mutationFn: (input: { editionId: string; userId: string; invited: boolean }) => rpc<boolean>("admin_buky_sponsorship_invite", { p_edition_id: input.editionId, p_user_id: input.userId, p_invited: input.invited }), onSuccess: refresh });
   const setStatus = useMutation({ mutationFn: (input: { id: string; status: ApplicationStatus; note: string }) => rpc<{ id: string; status: ApplicationStatus }>("admin_buky_sponsorship_set_status", { p_application_id: input.id, p_status: input.status, p_note: input.note }), onSuccess: refresh });
-  return { save, invite, setStatus, saveQuestion, deleteQuestion };
+  const setReceived = useMutation({ mutationFn: (input: { id: string; received: boolean }) => rpc<boolean>("admin_buky_sponsorship_set_received", { p_application_id: input.id, p_received: input.received }), onSuccess: refresh });
+  return { save, invite, setStatus, setReceived, saveQuestion, deleteQuestion };
 }
 export async function signedVideo(path: string): Promise<string> {
   const { data, error } = await supabase.storage.from("buky-sponsor-videos").createSignedUrl(path, 3600);
