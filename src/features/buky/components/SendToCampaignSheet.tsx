@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { Sheet } from "./ui";
 import { CycleStatus } from "./MonthlyRankingPanel";
-import { cycleIsFrozen, getMonthCycle, useMonthCycle, useSendRanking } from "../lib/monthlyRanking";
+import { cycleIsFrozen, getMonthCycle, useMonthCycle, useMonthlyRanking, useSendRanking } from "../lib/monthlyRanking";
 
 const errors: Record<string, string> = {
   authentication_required: "Entre na sua conta para enviar Bukys.",
@@ -19,6 +19,7 @@ const errors: Record<string, string> = {
 export default function SendToCampaignSheet({ open, balance, onClose }: { open: boolean; balance: number; onClose: () => void }) {
   const { user } = useAuth();
   const cycle = useMonthCycle();
+  const ranking = useMonthlyRanking("city", 30);
   const send = useSendRanking();
   const submitting = useRef(false);
   const [amount, setAmount] = useState(1);
@@ -38,7 +39,7 @@ export default function SendToCampaignSheet({ open, balance, onClose }: { open: 
     try { setUncertain(sessionStorage.getItem(storageKey) === "1"); } catch { setUncertain(false); }
   }, [open, storageKey, balance]);
   if (!open) return null;
-  const frozen = cycle.data ? cycleIsFrozen(cycle.data, now) : true;
+  const frozen = ranking.data?.state === "frozen" || (cycle.data ? cycleIsFrozen(cycle.data, now) : true);
   const busy = checking || send.isPending;
   const change = (n: number) => setAmount(Math.max(1, Math.min(balance, 21, Math.round(n))));
   const submit = async () => {
@@ -78,7 +79,7 @@ export default function SendToCampaignSheet({ open, balance, onClose }: { open: 
       <p className="buky-label text-[var(--buky-neon)]">Ranking mensal</p>
       <h2 className="font-buky mt-1 text-[32px]">Quantos Bukys enviar?</h2>
       <p className="text-sm text-[var(--buky-muted)]">Saldo disponível: {balance} Bukys · limite diário de envio: 21 Bukys</p>
-      {cycle.data && <CycleStatus cycle={cycle.data} />}
+      {frozen ? <p className="mt-3 rounded-xl border border-[#866b2d] bg-[#2a220f] p-3 text-sm text-[#ffd27a]" role="status">O ranking está congelado. Volta às 00:01.</p> : cycle.data && <CycleStatus cycle={cycle.data} />}
       {cycle.isError && <p className="mt-3 text-sm">Não foi possível verificar o ciclo. <button type="button" className="text-[var(--buky-neon)]" onClick={() => void cycle.refetch()}>Tentar novamente</button></p>}
       {balance < 1 && <p className="mt-3 text-sm text-[#ffd27a]">Você não tem Bukys disponíveis para enviar.</p>}
       <div className="mt-4 flex items-center justify-between gap-3">
