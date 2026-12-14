@@ -1,0 +1,82 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/lib/supabase";
+
+export type EventStatus = "draft" | "pending" | "published" | "rejected" | "closed_ok" | "closed_failed" | "cancelled";
+export type CreatorKind = "photographer" | "leader";
+export type EventFields = { id: string; title: string; description: string | null; location: string | null; city_code: number | string | null; starts_at: string; ends_at: string; notice_closes_at: string; price_cents: number; people_requested: number; min_participants: number; participants: number };
+export type PublishedEvent = EventFields & { creator_name: string; creator_kind: CreatorKind; spots_left: number; i_joined: boolean };
+export type CreatorEvent = EventFields & { status: EventStatus; reject_reason: string | null; creator_share_bps: number | null; created_at: string; updated_at: string };
+export type AdminEvent = CreatorEvent & { creator_id: string; creator_name: string; creator_kind: CreatorKind; approved_by: string | null; approved_at: string | null; closed_at: string | null; close_is_test: boolean | null };
+export type EventCreator = { user_id: string; kind: CreatorKind; display_name: string; active: boolean; pix_key: string | null; email: string | null; name: string | null };
+export type SaveEventInput = { event: string | null; title: string; description: string | null; location: string | null; cityCode: string | null; startsAt: string; endsAt: string; noticeClosesAt: string; priceCents: number; peopleRequested: number; minParticipants: number };
+export type SetCreatorInput = { user: string; kind: CreatorKind; displayName: string; pixKey: string | null; active: boolean };
+type EventResult = { id: string; status: EventStatus };
+async function rpc<T>(name: string, args: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase.rpc(name, args);
+  if (error) throw error;
+  return data as T;
+}
+const key = ["buky", "events"] as const;
+export function useEventsPublished(cityCode?: string | null) {
+  return useQuery({ queryKey: [...key, "published", cityCode ?? null], queryFn: () => rpc<PublishedEvent[]>("buky_list_published_events", { p_city_code: cityCode || null }) });
+}
+export function useMyCreatorEvents() {
+  return useQuery({ queryKey: [...key, "mine"], queryFn: () => rpc<CreatorEvent[]>("buky_my_creator_events", {}), retry: false });
+}
+export function useCreatorEventActions() {
+  const qc = useQueryClient();
+  const refresh = () => { void qc.invalidateQueries({ queryKey: key }); };
+  const save = useMutation({ mutationFn: (v: SaveEventInput) => rpc<EventResult>("buky_creator_save_event", { p_event: v.event, p_title: v.title, p_description: v.description, p_location: v.location, p_city_code: v.cityCode, p_starts_at: v.startsAt, p_ends_at: v.endsAt, p_notice_closes_at: v.noticeClosesAt, p_price_cents: v.priceCents, p_people_requested: v.peopleRequested, p_min_participants: v.minParticipants }), onSuccess: refresh });
+  const submit = useMutation({ mutationFn: (event: string) => rpc<EventResult>("buky_creator_submit_event", { p_event: event }), onSuccess: refresh });
+  const cancel = useMutation({ mutationFn: (event: string) => rpc<EventResult>("buky_creator_cancel_event", { p_event: event }), onSuccess: refresh });
+  return { save, submit, cancel };
+}
+export function useAdminEvents(status: EventStatus | null) {
+  return useQuery({ queryKey: [...key, "admin", status], queryFn: () => rpc<AdminEvent[]>("buky_admin_list_events", { p_status: status }) });
+}
+export function useAdminEventActions() {
+  const qc = useQueryClient();
+  const review = useMutation({ mutationFn: (v: { event: string; approve: boolean; reason: string | null }) => rpc<EventResult>("buky_admin_review_event", { p_event: v.event, p_approve: v.approve, p_reason: v.reason }), onSuccess: () => { void qc.invalidateQueries({ queryKey: key }); } });
+  return { review };
+}
+export function useEventCreators() {
+  return useQuery({ queryKey: [...key, "creators"], queryFn: () => rpc<EventCreator[]>("buky_admin_list_event_creators", {}) });
+}
+export function useSetEventCreator() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (v: SetCreatorInput) => rpc<{ user_id: string; kind: CreatorKind; active: boolean; created: boolean }>("buky_admin_set_event_creator", { p_user: v.user, p_kind: v.kind, p_display_name: v.displayName, p_pix_key: v.pixKey, p_active: v.active }), onSuccess: () => { void qc.invalidateQueries({ queryKey: key }); } });
+}
+const errors: Record<string, string> = {
+  not_creator: "Você ainda não foi habilitado como organizador. Fale com a equipe 3buk.", not_found: "Evento não encontrado.", event_locked: "Este evento não pode mais ser editado.", invalid_title: "O título deve ter entre 3 e 120 caracteres.", invalid_dates: "O fim deve ser posterior ao início.", invalid_notice: "O prazo para confirmar deve ser até o início do evento.", invalid_price: "Informe um preço entre R$ 0,00 e R$ 100.000,00.", invalid_people: "Informe pelo menos uma pessoa.", invalid_min: "O mínimo deve estar entre 1 e o total de pessoas solicitadas.", invalid_status: "Esta ação não está disponível para o estado atual do evento.", event_in_past: "O evento já começou ou está no passado.", reason_required: "Informe o motivo da rejeição.", forbidden: "Você não tem permissão para realizar esta ação.",
+};
+export function eventErrorMessage(code: string): string { return errors[code] ?? "Não foi possível concluir a ação. Tente novamente."; }
+export function errorCode(error: unknown): string { return typeof error === "object" && error !== null && "message" in error && typeof error.message === "string" ? error.message : ""; }
+export function centsFromBrl(text: string): number | null {
+  const value = text.trim().replace(/^R\$\s*/, "");
+  if (!/^(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{1,2})?$/.test(value)) return null;
+  const [whole, fraction = ""] = value.replace(/\./g, "").split(",");
+  const cents = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
+  return Number.isSafeInteger(cents) ? cents : null;
+}
+export function eventStatusLabel(status: EventStatus): { label: string; tone: "muted" | "green" | "yellow" | "red" | "blue" } {
+  const labels: Record<EventStatus, { label: string; tone: "muted" | "green" | "yellow" | "red" | "blue" }> = {
+    draft: { label: "Rascunho", tone: "muted" }, pending: { label: "Pendente", tone: "yellow" }, published: { label: "Publicado", tone: "green" }, rejected: { label: "Rejeitado", tone: "red" }, closed_ok: { label: "Encerrado com sucesso", tone: "blue" }, closed_failed: { label: "Encerrado sem sucesso", tone: "red" }, cancelled: { label: "Cancelado", tone: "muted" },
+  };
+  return labels[status];
+}
+export function toLocalInput(iso: string): string {
+  return new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso)).replace(" ", "T");
+}
+export function fromLocalInput(value: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) throw new RangeError("Data inválida");
+  const target = Date.parse(`${value}:00Z`);
+  if (!Number.isFinite(target)) throw new RangeError("Data inválida");
+  let instant = target;
+  for (let i = 0; i < 4; i += 1) {
+    const local = toLocalInput(new Date(instant).toISOString());
+    const diff = target - Date.parse(`${local}:00Z`);
+    if (diff === 0) return new Date(instant).toISOString();
+    instant += diff;
+  }
+  throw new RangeError("Data inválida no horário de Brasília");
+}
