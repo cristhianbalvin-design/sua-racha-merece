@@ -17,6 +17,8 @@ describe("centsFromBrl", () => {
 });
 describe("eventErrorMessage", () => {
   it("traduz códigos conhecidos e usa uma mensagem genérica", () => {
+    expect(eventErrorMessage("request_pending")).toBe("Você já tem uma solicitação em análise.");
+    expect(eventErrorMessage("already_creator")).toBe("Você já está habilitado como organizador.");
     expect(eventErrorMessage("not_creator")).toContain("organizador");
     expect(eventErrorMessage("reason_required")).toContain("motivo");
     expect(eventErrorMessage("outro")).toContain("Tente novamente");

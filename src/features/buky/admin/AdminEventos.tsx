@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { brl } from "@/lib/walletApi";
 import { Badge, btnDanger, btnGhost, btnPrimary, card, dt, Field, inputCls } from "./ui";
 import { useAdminRankingSearch, type AdminUser } from "./rankingApi";
-import { errorCode, eventErrorMessage, eventStatusLabel, useAdminCloseEventNow, useAdminEventActions, useAdminEvents, useEventCreators, useSetEventCreator, type AdminEvent, type CreatorKind, type EventStatus } from "../events/eventsApi";
+import { errorCode, eventErrorMessage, eventStatusLabel, useAdminCloseEventNow, useAdminCreatorRequests, useAdminEventActions, useAdminEvents, useEventCreators, useReviewCreatorRequest, useSetEventCreator, type AdminCreatorRequest, type AdminEvent, type CreatorKind, type CreatorRequest, type EventStatus } from "../events/eventsApi";
 
 const kindLabel = (kind: CreatorKind) => kind === "photographer" ? "Fotógrafo" : "Líder";
 function EventCard({ event }: { event: AdminEvent }) {
@@ -37,6 +37,33 @@ function EventCard({ event }: { event: AdminEvent }) {
       {rejecting && <div className="space-y-2"><Field label="Motivo da rejeição"><textarea className={inputCls} value={reason} onChange={(e) => setReason(e.target.value)} /></Field><div className="flex gap-2"><button type="button" className={btnDanger} disabled={review.isPending || !reason.trim()} onClick={() => void decide(false)}>Confirmar rejeição</button><button type="button" className={btnGhost} onClick={() => setRejecting(false)}>Voltar</button></div></div>}
     </div>}
   </article>;
+}
+function CreatorRequestCard({ request }: { request: AdminCreatorRequest }) {
+  const [rejecting, setRejecting] = useState(false);
+  const [reason, setReason] = useState("");
+  const review = useReviewCreatorRequest();
+  const status = request.status === "approved" ? { label: "Aprovada", tone: "green" as const } : request.status === "rejected" ? { label: "Rejeitada", tone: "red" as const } : { label: "Pendente", tone: "yellow" as const };
+  const decide = async (approve: boolean) => {
+    if (approve && !window.confirm("Aprovar esta solicitação?")) return;
+    if (!approve && !reason.trim()) { toast.error(eventErrorMessage("reason_required")); return; }
+    try { await review.mutateAsync({ id: request.id, approve, reason: approve ? null : reason.trim() }); toast.success(approve ? "Solicitação aprovada." : "Solicitação rejeitada."); setRejecting(false); } catch (error) { toast.error(eventErrorMessage(errorCode(error))); }
+  };
+  return <article className={`${card} space-y-2 p-4`}>
+    <div className="flex flex-wrap items-center gap-2"><h3 className="mr-auto font-bold">{request.display_name}</h3><Badge tone={status.tone}>{status.label}</Badge></div>
+    <p className="text-sm">{kindLabel(request.kind)} · {request.email || "E-mail não informado"} · {dt(request.created_at)}</p>
+    {request.message && <p className="whitespace-pre-wrap text-sm">{request.message}</p>}
+    {request.reject_reason && <p className="text-sm text-destructive">Motivo da rejeição: {request.reject_reason}</p>}
+    {request.status === "pending" && <div className="space-y-2"><div className="flex gap-2"><button type="button" className={btnPrimary} disabled={review.isPending} onClick={() => void decide(true)}>Aprovar</button><button type="button" className={btnDanger} disabled={review.isPending} onClick={() => setRejecting(true)}>Rejeitar</button></div>
+      {rejecting && <div className="space-y-2"><Field label="Motivo da rejeição"><textarea className={inputCls} value={reason} onChange={(e) => setReason(e.target.value)} /></Field><div className="flex gap-2"><button type="button" className={btnDanger} disabled={review.isPending || !reason.trim()} onClick={() => void decide(false)}>Confirmar rejeição</button><button type="button" className={btnGhost} onClick={() => setRejecting(false)}>Voltar</button></div></div>}
+    </div>}
+  </article>;
+}
+function CreatorRequests() {
+  const [status, setStatus] = useState<CreatorRequest["status"] | "">("pending");
+  const requests = useAdminCreatorRequests(status);
+  return <section className={`${card} space-y-4 p-4`}><div className="flex flex-wrap items-end gap-3"><h2 className="mr-auto text-lg font-bold">Solicitações de organizador</h2><label className="text-xs">Estado<select className={inputCls} value={status} onChange={(e) => setStatus(e.target.value as CreatorRequest["status"] | "")}><option value="pending">Pendentes</option><option value="approved">Aprovadas</option><option value="rejected">Rejeitadas</option><option value="">Todas</option></select></label></div>
+    {requests.isLoading ? <p>Carregando solicitações...</p> : requests.isError ? <p className="text-destructive">Não foi possível carregar as solicitações. <button type="button" className="underline" onClick={() => void requests.refetch()}>Tentar novamente</button></p> : !requests.data?.length ? <p className="text-sm">Nenhuma solicitação.</p> : requests.data.map((request) => <CreatorRequestCard key={request.id} request={request} />)}
+  </section>;
 }
 function Organizers() {
   const creators = useEventCreators();
@@ -75,6 +102,7 @@ export default function AdminEventos() {
   const events = useAdminEvents(status || null);
   return <div className="space-y-5"><div className="flex flex-wrap items-end gap-3"><h2 className="mr-auto text-xl font-bold">Eventos</h2><label className="text-xs">Estado<select className={inputCls} value={status} onChange={(e) => setStatus(e.target.value as EventStatus | "")}><option value="">Todos</option><option value="pending">Pendentes</option><option value="published">Publicados</option><option value="rejected">Rejeitados</option><option value="draft">Rascunhos</option><option value="closed_ok">Encerrados com sucesso</option><option value="closed_failed">Encerrados sem sucesso</option><option value="cancelled">Cancelados</option></select></label></div>
     {events.isLoading ? <p>Carregando eventos...</p> : events.isError ? <p className="text-destructive">Não foi possível carregar os eventos. <button type="button" className="underline" onClick={() => void events.refetch()}>Tentar novamente</button></p> : !events.data?.length ? <p className="text-sm">Nenhum evento encontrado.</p> : events.data.map((event) => <EventCard key={event.id} event={event} />)}
+    <CreatorRequests />
     <Organizers />
   </div>;
 }
