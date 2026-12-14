@@ -2,7 +2,7 @@ import { MyPlanBadge } from "@/components/PlanBadge";
 import { PAYMENTS_ENABLED, SHOW_FACE_SEARCH } from "@/config/features";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ChevronRight, Footprints, LogOut, Pencil, Route, SlidersHorizontal } from "lucide-react";
+import { CalendarDays, ChevronRight, Footprints, LogOut, Pencil, Route, SlidersHorizontal } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiGetMyWallet, brl } from "@/lib/walletApi";
 import { useAuth } from "@/contexts/AuthContext";
@@ -18,10 +18,12 @@ import { useBukyProfile, useCity, useMySessions, useSummary } from "../lib/hooks
 import { useShopEnabled } from "../components/loja/shared";
 import { revokeFaceConsentAndHistory } from "../lib/fotos";
 import { appendUniquePage } from "../lib/listPage";
+import { useMyCreatorEvents } from "../events/eventsApi";
 
 /** Perfil (mockup 5): datos, 4 indicadores e historial de entrenamientos. */
 export default function Perfil() {
   const shop = useShopEnabled();
+  const creator = useMyCreatorEvents();
   const queryClient = useQueryClient();
   const [faceOpen, setFaceOpen] = useState(false);
   const [faceSaving, setFaceSaving] = useState(false);
@@ -131,6 +133,7 @@ export default function Perfil() {
 
       <div className="mt-3"><MyPlanBadge /></div>
       {shop.data && <Link to="/app/loja" className="mt-4 block rounded-xl border border-[var(--buky-line)] p-4">Loja 3buk →</Link>}
+      <Link to="/app/eventos" className="mt-4 block rounded-xl border border-[var(--buky-line)] p-4">Eventos →</Link>
       <div className="mt-5 flex items-center gap-4">
         <ProfileAvatar size={84} to={null} />
         <div className="min-w-0">
@@ -276,6 +279,14 @@ export default function Perfil() {
               {pt.rota.titulo}
             </Link>
           </li>
+          {creator.isSuccess && (
+            <li className="buky-row">
+              <Link to="/app/eventos/meus" className="flex items-center gap-3 py-4">
+                <CalendarDays size={18} className="text-[var(--buky-neon)]" />{" "}
+                Meus eventos
+              </Link>
+            </li>
+          )}
           <li className="buky-row">
             <button
               type="button"
