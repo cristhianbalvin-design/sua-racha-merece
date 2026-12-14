@@ -1,4 +1,5 @@
-import { PAYMENTS_ENABLED, PAYMENT_MANAGEMENT_MESSAGE, TOPUPS_ENABLED } from "@/config/features";
+import { EVENT_WALLET_TOPUPS_ENABLED, PAYMENTS_ENABLED, PAYMENT_MANAGEMENT_MESSAGE, TOPUPS_ENABLED } from "@/config/features";
+import { IS_NATIVE } from "@/lib/platform";
 import { topupCents } from "@/lib/walletApi";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -108,7 +109,10 @@ export default function Saldo() {
         <button type="button" className="buky-btn mt-2" disabled={busy !== null || topupCents(otherAmount) === null} onClick={() => void pay("other", { product: "wallet_topup", amountCents: topupCents(otherAmount)! })}>Recarregar outro valor</button>
         <p className="mt-2 text-[12px] text-[var(--buky-faint)]">{W.devolucao}</p>
         </>}
-        </> : <p className="mt-4 text-sm">{PAYMENT_MANAGEMENT_MESSAGE}</p>}
+        </> : IS_NATIVE && EVENT_WALLET_TOPUPS_ENABLED ? <div className="mt-4 text-sm">
+          <p>Para recarregar seu saldo, acesse o site 3buk.com no navegador do celular. Depois, volte aqui para reservar vagas em eventos.</p>
+          <a className="buky-btn mt-3 inline-block text-center" href="https://www.3buk.com/app/perfil/saldo" target="_blank" rel="noopener noreferrer">Abrir 3buk.com para recarregar</a>
+        </div> : <p className="mt-4 text-sm">{PAYMENT_MANAGEMENT_MESSAGE}</p>}
       </section>
 
       {s && (
