@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { brl } from "@/lib/walletApi";
 import { ErrorBox, fmtDate, ScreenHeader, Spinner } from "../components/ui";
 import { centsFromBrl, errorCode, eventErrorMessage, eventStatusLabel, fromLocalInput, toLocalInput, useCreatorEventActions, useMyCreatorEvents, type CreatorEvent, type SaveEventInput } from "../events/eventsApi";
+import CreatorPayments from "../events/CreatorPayments";
 
 type Form = { title: string; description: string; location: string; city: string; start: string; end: string; notice: string; price: string; people: string; minimum: string };
 const blank: Form = { title: "", description: "", location: "", city: "", start: "", end: "", notice: "", price: "", people: "", minimum: "" };
@@ -64,5 +65,6 @@ export default function MeusEventos() {
         <div className="flex flex-wrap gap-2">{(event.status === "draft" || event.status === "rejected") && <button type="button" className={button} onClick={() => setEditing(event)}>Editar</button>}{event.status === "draft" && <button type="button" className={button} disabled={busy} onClick={() => void act(event, "submit")}>Enviar para aprovação</button>}{["draft", "pending", "rejected", "published"].includes(event.status) && <button type="button" className={button} disabled={busy} onClick={() => void act(event, "cancel")}>Cancelar</button>}</div>
       </article>; })}
     </>}
+    <CreatorPayments />
   </main></div>;
 }
