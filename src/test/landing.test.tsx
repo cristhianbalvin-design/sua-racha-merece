@@ -98,6 +98,9 @@ describe('Landing', () => {
     expect(trigger).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('link', { name: 'Meu perfil' })).toHaveAttribute('href', '/app/perfil');
     expect(screen.getByRole('link', { name: 'Saldo / Premium' })).toHaveAttribute('href', '/app/perfil/saldo');
+    expect(screen.getByRole('link', { name: 'Eventos' })).toHaveAttribute('href', '/app/eventos');
+    expect(screen.getByRole('link', { name: 'Meus eventos' })).toHaveAttribute('href', '/app/eventos/meus');
+    expect(screen.getByRole('link', { name: 'Ganhos de fotos' })).toHaveAttribute('href', '/app/eventos/fotos');
     expect(screen.getByRole('button', { name: 'Sair' })).toBeInTheDocument();
   });
   it('usa a lógica de login compartilhada', async () => {

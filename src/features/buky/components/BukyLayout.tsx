@@ -101,7 +101,7 @@ export default function BukyLayout() {
         <Link to="/"><Logo variant="dark" /></Link>
         <nav aria-label="Navegação principal" className="flex flex-1 items-center justify-center gap-6">
           {[
-            ["/app", "Início"], ["/app/bolsa", "Bolsa"], ["/app/fotos", "Fotos"],
+            ["/app", "Início"], ["/app/bolsa", "Bolsa"], ["/app/fotos", "Fotos"], ["/app/eventos", "Eventos"],
             ["/app/patrocinio", "Patrocínio"], ["/app/cupons-parceiros", "Parceiros"], ["/app/ranking", "Ranking"], ["/app/avisos", "Avisos"],
           ].map(([to, label]) => <NavLink key={to} to={to} end={to === "/app"}>{label}</NavLink>)}
         </nav>

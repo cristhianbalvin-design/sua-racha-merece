@@ -52,6 +52,9 @@ export function ProfileMenu() {
         <p>{brl(account.wallet?.balance_cents ?? 0)} · {account.summary?.balance ?? 0} Bukys</p>
         <Link to="/app/perfil" onClick={() => setOpen(false)}>Meu perfil</Link>
         <Link to="/app/perfil/saldo" onClick={() => setOpen(false)}>Saldo / Premium</Link>
+        <Link to="/app/eventos" onClick={() => setOpen(false)}>Eventos</Link>
+        <Link to="/app/eventos/meus" onClick={() => setOpen(false)}>Meus eventos</Link>
+        <Link to="/app/eventos/fotos" onClick={() => setOpen(false)}>Ganhos de fotos</Link>
         <OpenInApp compact />
         <button type="button" onClick={() => void account.logout()}>Sair</button>
       </div>}
