@@ -1,4 +1,4 @@
-import { PAYMENTS_ENABLED, PAYMENT_MANAGEMENT_MESSAGE } from "@/config/features";
+import { PAYMENTS_ENABLED, PAYMENT_MANAGEMENT_MESSAGE, TOPUPS_ENABLED } from "@/config/features";
 import { topupCents } from "@/lib/walletApi";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -84,8 +84,9 @@ export default function Saldo() {
         </p>
         <p className="font-buky-xcond mt-2 text-[clamp(48px,15vw,60px)] leading-none">{brl(w.balance_cents)}</p>
         {PAYMENTS_ENABLED && <p className="mt-2 text-[13px] text-[var(--buky-muted)]">{W.saldoTexto(brl(w.photo_price_cents))}</p>}
-        {PAYMENTS_ENABLED ? <>
+        {TOPUPS_ENABLED ? <>
         <p className="buky-label mt-5 text-[var(--buky-muted)]">{W.recarregar}</p>
+        {!PAYMENTS_ENABLED && <p className="mt-2 text-sm">Use seu saldo para reservar vagas em eventos.</p>}
         {manual ? <ManualPaymentCard purpose="topup" /> : <>
         <div className="mt-2 grid grid-cols-3 gap-2">
           {w.topup_options.map((c) => (
