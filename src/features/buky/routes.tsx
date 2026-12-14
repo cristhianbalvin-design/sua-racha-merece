@@ -11,6 +11,8 @@ const Bolsa = lazy(() => import("./pages/Bolsa"));
 const Campanhas = lazy(() => import("./pages/Campanhas"));
 const Ranking = lazy(() => import("./pages/Ranking"));
 const Fotos = lazy(() => import("./pages/Fotos"));
+const Eventos = lazy(() => import("./pages/Eventos"));
+const MeusEventos = lazy(() => import("./pages/MeusEventos"));
 const CuponsParceiros = lazy(() => import("./pages/CuponsParceiros"));
 const Patrocinio = lazy(() => import("./pages/Patrocinio"));
 const Patrocinio3buk = lazy(() => import("./pages/Patrocinio3buk"));
@@ -133,6 +135,8 @@ export const bukyRoutes = (
         path="bolsa/sorteios"
         element={<LegacyCampaignRedirect />}
       />
+      <Route path="eventos" element={<S><Eventos /></S>} />
+      <Route path="eventos/meus" element={<S><MeusEventos /></S>} />
       <Route
         path="fotos"
         element={

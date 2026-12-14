@@ -1,0 +1,69 @@
+import { useState, type FormEvent } from "react";
+import { toast } from "sonner";
+import { brl } from "@/lib/walletApi";
+import { Badge, btnDanger, btnGhost, btnPrimary, card, dt, Field, inputCls } from "./ui";
+import { useAdminRankingSearch, type AdminUser } from "./rankingApi";
+import { errorCode, eventErrorMessage, eventStatusLabel, useAdminEventActions, useAdminEvents, useEventCreators, useSetEventCreator, type AdminEvent, type CreatorKind, type EventStatus } from "../events/eventsApi";
+
+const kindLabel = (kind: CreatorKind) => kind === "photographer" ? "Fotógrafo" : "Líder";
+function EventCard({ event }: { event: AdminEvent }) {
+  const [rejecting, setRejecting] = useState(false);
+  const [reason, setReason] = useState("");
+  const { review } = useAdminEventActions();
+  const status = eventStatusLabel(event.status);
+  const decide = async (approve: boolean) => {
+    if (approve && !window.confirm("Aprovar este evento?")) return;
+    if (!approve && !reason.trim()) { toast.error(eventErrorMessage("reason_required")); return; }
+    try { await review.mutateAsync({ event: event.id, approve, reason: approve ? null : reason.trim() }); toast.success(approve ? "Evento aprovado." : "Evento rejeitado."); setRejecting(false); } catch (error) { toast.error(eventErrorMessage(errorCode(error))); }
+  };
+  return <article className={`${card} space-y-2 p-4`}>
+    <div className="flex flex-wrap items-center gap-2"><h3 className="mr-auto font-bold">{event.title}</h3><Badge tone={status.tone}>{status.label}</Badge></div>
+    <p className="text-sm">{event.creator_name} · {kindLabel(event.creator_kind)} · {dt(event.starts_at)}</p>
+    <p className="text-sm">{brl(event.price_cents)} por pessoa · {event.people_requested} pessoas solicitadas · mínimo {event.min_participants} · {event.participants} participantes</p>
+    {event.creator_share_bps !== null && <p className="text-sm">Repasse {(event.creator_share_bps / 100).toLocaleString("pt-BR")}%</p>}
+    {event.reject_reason && <p className="text-sm text-destructive">Motivo da rejeição: {event.reject_reason}</p>}
+    {event.status === "pending" && <div className="space-y-2"><div className="flex gap-2"><button type="button" className={btnPrimary} disabled={review.isPending} onClick={() => void decide(true)}>Aprovar</button><button type="button" className={btnDanger} disabled={review.isPending} onClick={() => setRejecting(true)}>Rejeitar</button></div>
+      {rejecting && <div className="space-y-2"><Field label="Motivo da rejeição"><textarea className={inputCls} value={reason} onChange={(e) => setReason(e.target.value)} /></Field><div className="flex gap-2"><button type="button" className={btnDanger} disabled={review.isPending || !reason.trim()} onClick={() => void decide(false)}>Confirmar rejeição</button><button type="button" className={btnGhost} onClick={() => setRejecting(false)}>Voltar</button></div></div>}
+    </div>}
+  </article>;
+}
+function Organizers() {
+  const creators = useEventCreators();
+  const setCreator = useSetEventCreator();
+  const [query, setQuery] = useState("");
+  const search = useAdminRankingSearch(query);
+  const [selected, setSelected] = useState<AdminUser | null>(null);
+  const [kind, setKind] = useState<CreatorKind>("photographer");
+  const [name, setName] = useState("");
+  const [pix, setPix] = useState("");
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!selected || !name.trim()) { toast.error("Selecione um usuário e informe o nome público."); return; }
+    try { await setCreator.mutateAsync({ user: selected.user_id, kind, displayName: name.trim(), pixKey: pix.trim() || null, active: true }); toast.success("Organizador habilitado."); setSelected(null); setName(""); setPix(""); setQuery(""); } catch (error) { toast.error(eventErrorMessage(errorCode(error))); }
+  };
+  const toggle = async (creator: NonNullable<typeof creators.data>[number]) => {
+    try { await setCreator.mutateAsync({ user: creator.user_id, kind: creator.kind, displayName: creator.display_name, pixKey: creator.pix_key, active: !creator.active }); toast.success("Organizador atualizado."); } catch (error) { toast.error(eventErrorMessage(errorCode(error))); }
+  };
+  return <section className={`${card} space-y-4 p-4`}><h2 className="text-lg font-bold">Organizadores</h2>
+    {creators.isLoading ? <p>Carregando organizadores...</p> : creators.isError ? <p className="text-destructive">Não foi possível carregar os organizadores. <button type="button" className="underline" onClick={() => void creators.refetch()}>Tentar novamente</button></p> : !creators.data?.length ? <p className="text-sm">Nenhum organizador cadastrado.</p> : creators.data.map((creator) => <div key={creator.user_id} className="flex flex-wrap items-center gap-2 border-t border-border pt-3 text-sm"><span className="mr-auto">{creator.display_name} · {kindLabel(creator.kind)} · {creator.email || "E-mail não informado"}</span><Badge tone={creator.active ? "green" : "muted"}>{creator.active ? "Ativo" : "Inativo"}</Badge><button type="button" className={btnGhost} disabled={setCreator.isPending} onClick={() => void toggle(creator)}>{creator.active ? "Desativar" : "Ativar"}</button></div>)}
+    <form onSubmit={(e) => void save(e)} className="space-y-3 border-t border-border pt-4"><h3 className="font-bold">Habilitar organizador</h3>
+      <p className="text-sm text-muted-foreground">Líder: qualquer profissional ligado ao esporte (treinador, terapeuta etc.) que queira lançar um evento.</p>
+      <Field label="Buscar usuário por nome ou e-mail"><input className={inputCls} value={query} onChange={(e) => { setQuery(e.target.value); setSelected(null); }} placeholder="Digite ao menos 2 caracteres" /></Field>
+      {search.isFetching && <p className="text-sm">Buscando...</p>}{search.isError && <p className="text-sm text-destructive">Não foi possível buscar usuários.</p>}
+      {query.trim().length >= 2 && search.isSuccess && !search.data.length && <p className="text-sm">Nenhum usuário encontrado.</p>}
+      {!selected && search.data?.map((user) => <button key={user.user_id} type="button" className="block w-full rounded-lg p-2 text-left text-sm hover:bg-muted" onClick={() => { setSelected(user); setName(user.name || user.nickname || ""); }}>{user.name || user.nickname || "Usuário"} · {user.email || "E-mail não informado"}</button>)}
+      {selected && <p className="text-sm">Usuário selecionado: {selected.name || selected.nickname || selected.email || "Usuário"}</p>}
+      <Field label="Tipo"><select className={inputCls} value={kind} onChange={(e) => setKind(e.target.value as CreatorKind)}><option value="photographer">Fotógrafo</option><option value="leader">Líder</option></select></Field>
+      <Field label="Nome público"><input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} /></Field><Field label="Chave Pix opcional"><input className={inputCls} value={pix} onChange={(e) => setPix(e.target.value)} /></Field>
+      <button type="submit" className={btnPrimary} disabled={!selected || !name.trim() || setCreator.isPending}>Salvar organizador</button>
+    </form>
+  </section>;
+}
+export default function AdminEventos() {
+  const [status, setStatus] = useState<EventStatus | "">("pending");
+  const events = useAdminEvents(status || null);
+  return <div className="space-y-5"><div className="flex flex-wrap items-end gap-3"><h2 className="mr-auto text-xl font-bold">Eventos</h2><label className="text-xs">Estado<select className={inputCls} value={status} onChange={(e) => setStatus(e.target.value as EventStatus | "")}><option value="">Todos</option><option value="pending">Pendentes</option><option value="published">Publicados</option><option value="rejected">Rejeitados</option><option value="draft">Rascunhos</option><option value="closed_ok">Encerrados com sucesso</option><option value="closed_failed">Encerrados sem sucesso</option><option value="cancelled">Cancelados</option></select></label></div>
+    {events.isLoading ? <p>Carregando eventos...</p> : events.isError ? <p className="text-destructive">Não foi possível carregar os eventos. <button type="button" className="underline" onClick={() => void events.refetch()}>Tentar novamente</button></p> : !events.data?.length ? <p className="text-sm">Nenhum evento encontrado.</p> : events.data.map((event) => <EventCard key={event.id} event={event} />)}
+    <Organizers />
+  </div>;
+}

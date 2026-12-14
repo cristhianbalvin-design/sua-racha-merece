@@ -85,3 +85,9 @@ SQL `supabase/manual-sql/buky/58_modo_prueba.sql`, aplicado en producción el 14
 - Cierre real con una prueba pendiente: la deshace sola y cierra de verdad.
 - Panel "Modo de prueba" en `AdminRanking.tsx`, con confirmaciones.
 - Ensayo con rollback en producción: permisos, cierre, ranking congelado, deshacer dos veces y cierre real con prueba pendiente, todo correcto. Sin probar: notificaciones reales al top 3 y la pantalla del panel.
+
+## Paso 59 y 60: eventos (Fase 2, parte 1 y 2)
+
+- `59_eventos_base.sql` (aplicado 14/12): tablas de organizadores, eventos, participantes y pagos con RLS solo de lectura; motivos `event_reserve` y `event_refund` en la billetera; ajustes de reparto (70/30 eventos, 80/20 fotos extra, pago a 7 dias).
+- `60_eventos_creador_admin.sql` (aplicado 14/12): RPC del organizador (guardar, enviar, cancelar, ver sus eventos), aprobacion o rechazo del admin y listado publico de eventos publicados.
+- Interfaz: pestana Eventos en el admin de Buky, `/app/eventos` y `/app/eventos/meus`. Sin enlace en el menu hasta la parte 3 (inscripcion, reserva y cobro).
