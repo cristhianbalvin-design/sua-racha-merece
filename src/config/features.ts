@@ -11,8 +11,9 @@ import { IS_NATIVE } from '../lib/platform';
 /** En la app nativa siempre se entra a /app. */
 /** Lanzamiento gratuito. Punto de extensión: Eventos podrá habilitar solo recargas cuando exista. */
 export const PAID_FEATURES_ENABLED = false;
-export const EVENT_WALLET_TOPUPS_ENABLED = false;
+export const EVENT_WALLET_TOPUPS_ENABLED = true;
 export const PAYMENTS_ENABLED = PAID_FEATURES_ENABLED && !IS_NATIVE;
+export const TOPUPS_ENABLED = (PAYMENTS_ENABLED || EVENT_WALLET_TOPUPS_ENABLED) && !IS_NATIVE;
 export const PAYMENT_MANAGEMENT_MESSAGE = 'Os recursos pagos estão indisponíveis durante o lançamento gratuito.';
 
 export const SHOW_BUKY_APP = IS_NATIVE || import.meta.env.VITE_SHOW_BUKY_APP === 'true';

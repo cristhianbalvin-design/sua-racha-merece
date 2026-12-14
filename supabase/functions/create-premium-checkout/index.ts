@@ -10,6 +10,7 @@
 //   1. Crea una fila en public.payments (status 'pending', con el producto y el monto validados aquí).
 //   2. Crea una preferencia de Checkout Pro con external_reference = payments.id.
 //   3. Devuelve la URL de pago (tarjeta y Pix; se excluye boleto).
+// La compra de Premium se bloquea salvo que app_settings.premium_purchase_enabled sea true.
 // El Premium NO se activa aquí: lo activa mercadopago-webhook cuando el pago se aprueba.
 //
 // Variables de entorno (secrets):
@@ -65,6 +66,11 @@ serve(async (req) => {
     // Producto y monto: se validan en el servidor, nunca se confía en el cliente
     const body = await req.json().catch(() => ({})) as { product?: string; amount_cents?: number; return_to?: string };
     const product = body.product === "wallet_topup" ? "wallet_topup" : "premium_annual";
+    if (product === "premium_annual") {
+      const { data: setting } = await admin.from("app_settings").select("value")
+        .eq("key", "premium_purchase_enabled").maybeSingle();
+      if (setting?.value !== true) return json({ error: "premium_purchase_disabled" }, 403);
+    }
     let amountCents = PREMIUM_PRICE_CENTS;
     if (product === "wallet_topup") {
       const { data: settings, error: settingsError } = await admin.from("app_settings").select("key, value")
