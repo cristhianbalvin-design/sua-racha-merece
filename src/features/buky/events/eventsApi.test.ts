@@ -40,3 +40,17 @@ describe("eventStatusLabel", () => {
     expect(eventStatusLabel("cancelled").label).toBe("Cancelado");
   });
 });
+
+describe("eventErrorMessage de inscripcion", () => {
+  it.each([
+    ["event_not_open", "As inscrições para este evento não estão abertas."],
+    ["event_full", "Não há mais vagas."],
+    ["already_joined", "Você já está inscrito."],
+    ["own_event", "Você não pode se inscrever no seu próprio evento."],
+    ["insufficient_balance", "Saldo insuficiente. Recarregue seu saldo para se inscrever."],
+    ["not_joined", "Você não está inscrito neste evento."],
+    ["event_closed", "O prazo para cancelar já encerrou."],
+  ])("traduz %s", (code, message) => {
+    expect(eventErrorMessage(code)).toBe(message);
+  });
+});
