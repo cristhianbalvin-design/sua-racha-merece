@@ -29,3 +29,21 @@ export function useAdminRankingActions() {
   const invite = useMutation({ mutationFn: (v: { user: string; kind: InviteKind }) => rpc<{ created: boolean }>("buky_admin_invite_sponsorship", { p_user: v.user, p_kind: v.kind }), onSuccess: refresh });
   return { coupon, premium, invite };
 }
+
+export type TestTop3 = { scope: "city" | "brazil"; position: number; alias: string | null; nickname: string | null; city: string | null; city_code: number; score: number };
+export type TestModeStatus = { enabled: boolean; cycle_start: string; cycle_state: "open" | "frozen"; closed: boolean; is_test: boolean; participants: number; last_closed_at: string | null; top3: TestTop3[] };
+export function useRankingTestMode() {
+  const qc = useQueryClient();
+  const status = useQuery({ queryKey: [...key, "test-status"], queryFn: () => rpc<TestModeStatus>("buky_admin_test_mode_status", {}) });
+  const refresh = () => {
+    void qc.invalidateQueries({ queryKey: key });
+    void qc.invalidateQueries({ queryKey: ["buky", "monthly-ranking"] });
+    void qc.invalidateQueries({ queryKey: ["buky", "ranking-announcements"] });
+    void qc.invalidateQueries({ queryKey: ["buky", "month-cycle"] });
+    void qc.invalidateQueries({ queryKey: ["buky", "summary"] });
+  };
+  const toggle = useMutation({ mutationFn: (on: boolean) => rpc("buky_admin_set_test_mode", { p_on: on }), onSuccess: refresh });
+  const close = useMutation({ mutationFn: (v: { notify: boolean; reset: boolean }) => rpc<{ top3: TestTop3[]; notifications_sent: number }>("buky_admin_ranking_close_now", { p_notify: v.notify, p_reset: v.reset }), onSuccess: refresh });
+  const undo = useMutation({ mutationFn: (cycle: string) => rpc("buky_admin_ranking_undo_test", { p_cycle: cycle }), onSuccess: refresh });
+  return { status, toggle, close, undo };
+}

@@ -73,3 +73,15 @@ SQL `57_ajustes_ronda2.sql`, aplicado en producción y verificado. Todo es confi
 - `ranking_reset_saldo_al_cerrar` (por defecto `true`): al cerrar el mes se reinicia el saldo sin enviar con un movimiento `adjust` (`ref_type = ranking_reset`, tabla `buky_ranking_resets`). Se reinicia `least(saldo actual, saldo al cierre)`, así que los Bukys ganados entre las 12:00 y las 24:00 pasan al mes siguiente. No toca `found_total` ni `gift_total`. Límite heredado: `apply_buky_movement` rechaza movimientos de más de 100.000.
 
 Frontend: textos de `trimestral` a `por edición`, mapeo del error nuevo y candado de Patrocínio según el estado devuelto por el RPC.
+
+## Paso 58: modo de prueba del ranking (admin)
+
+SQL `supabase/manual-sql/buky/58_modo_prueba.sql`, aplicado en producción el 14/12/2026.
+
+- Ajuste `ranking_modo_prueba` (apagado por defecto). Columnas nuevas `is_test` y `closed_by` en `buky_ranking_cycles`.
+- RPC de admin: `buky_admin_set_test_mode`, `buky_admin_test_mode_status`, `buky_admin_ranking_close_now(p_notify, p_reset)` y `buky_admin_ranking_undo_test`. Comprueban `is_admin()` y que el modo esté activo. Las funciones internas (`close_core`, `undo_test_core`, `test_top3`) no son ejecutables desde la app.
+- Cierre de prueba: congela el ranking, define el top 3 por ciudad y nacional, anuncia (opcional notificar) y reinicia saldos (opcional) con movimientos `adjust`.
+- Deshacer: restaura saldos con movimientos compensatorios (`ranking_reset_undo`), borra resultados, anuncios y claves de notificación, y conserva los envíos.
+- Cierre real con una prueba pendiente: la deshace sola y cierra de verdad.
+- Panel "Modo de prueba" en `AdminRanking.tsx`, con confirmaciones.
+- Ensayo con rollback en producción: permisos, cierre, ranking congelado, deshacer dos veces y cierre real con prueba pendiente, todo correcto. Sin probar: notificaciones reales al top 3 y la pantalla del panel.
