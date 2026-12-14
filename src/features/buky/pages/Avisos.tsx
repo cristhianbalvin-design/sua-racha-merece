@@ -58,7 +58,11 @@ export default function Avisos() {
                 className="w-full py-4 text-left"
                 onClick={async () => {
                   await mark(n.id);
-                  if (
+                  if (n.type === "event_creator_approved")
+                    navigate("/app/eventos/meus");
+                  else if (n.type.startsWith("event_"))
+                    navigate("/app/eventos");
+                  else if (
                     [
                       "buky_raffle_won",
                       "buky_raffle_substitute",
