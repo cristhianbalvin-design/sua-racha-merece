@@ -7,6 +7,7 @@ const links = [
   { to: '/fotografo', label: 'Painel', end: true },
   { to: '/fotografo/enviar', label: 'Enviar fotos', end: false },
   { to: '/fotografo/fotos', label: 'Minhas fotos', end: false },
+  { to: '/app/eventos/meus', label: 'Eventos', end: false },
 ];
 
 const initials = (name: string) =>

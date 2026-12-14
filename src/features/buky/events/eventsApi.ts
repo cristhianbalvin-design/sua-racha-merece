@@ -8,6 +8,8 @@ export type EventFields = { id: string; title: string; description: string | nul
 export type PublishedEvent = EventFields & { creator_name: string; creator_kind: CreatorKind; spots_left: number; i_joined: boolean };
 export type CreatorEvent = EventFields & { status: EventStatus; reject_reason: string | null; creator_share_bps: number | null; created_at: string; updated_at: string };
 export type AdminEvent = CreatorEvent & { creator_id: string; creator_name: string; creator_kind: CreatorKind; approved_by: string | null; approved_at: string | null; closed_at: string | null; close_is_test: boolean | null };
+export type CreatorRequest = { id: string; status: "pending" | "approved" | "rejected"; kind: CreatorKind; display_name: string; reject_reason: string | null; created_at: string };
+export type AdminCreatorRequest = CreatorRequest & { user_id: string; email: string | null; message: string | null; reviewed_at: string | null };
 export type EventCreator = { user_id: string; kind: CreatorKind; display_name: string; active: boolean; pix_key: string | null; email: string | null; name: string | null };
 export type SaveEventInput = { event: string | null; title: string; description: string | null; location: string | null; cityCode: string | null; startsAt: string; endsAt: string; noticeClosesAt: string; priceCents: number; peopleRequested: number; minParticipants: number };
 export type SetCreatorInput = { user: string; kind: CreatorKind; displayName: string; pixKey: string | null; active: boolean };
@@ -27,6 +29,20 @@ export function useEventsPublished(cityCode?: string | null) {
 }
 export function useMyCreatorEvents() {
   return useQuery({ queryKey: [...key, "mine"], queryFn: () => rpc<CreatorEvent[]>("buky_my_creator_events", {}), retry: false });
+}
+export function useMyCreatorRequest() {
+  return useQuery({ queryKey: [...key, "creator-request"], queryFn: () => rpc<CreatorRequest | null>("buky_my_creator_request", {}), retry: false });
+}
+export function useRequestCreator() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (v: { kind: CreatorKind; displayName: string; message: string | null }) => rpc<{ id: string; status: CreatorRequest["status"] }>("buky_request_event_creator", { p_kind: v.kind, p_display_name: v.displayName, p_message: v.message }), onSuccess: () => { void qc.invalidateQueries({ queryKey: key }); } });
+}
+export function useAdminCreatorRequests(status: CreatorRequest["status"] | "") {
+  return useQuery({ queryKey: [...key, "creator-requests", status], queryFn: () => rpc<AdminCreatorRequest[]>("buky_admin_list_creator_requests", { p_status: status }) });
+}
+export function useReviewCreatorRequest() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (v: { id: string; approve: boolean; reason: string | null }) => rpc<{ id: string; status: CreatorRequest["status"] }>("buky_admin_review_creator_request", { p_id: v.id, p_approve: v.approve, p_reason: v.reason }), onSuccess: () => { void qc.invalidateQueries({ queryKey: key }); } });
 }
 export function useCreatorEventActions() {
   const qc = useQueryClient();
@@ -65,6 +81,13 @@ export function useSetEventCreator() {
   return useMutation({ mutationFn: (v: SetCreatorInput) => rpc<{ user_id: string; kind: CreatorKind; active: boolean; created: boolean }>("buky_admin_set_event_creator", { p_user: v.user, p_kind: v.kind, p_display_name: v.displayName, p_pix_key: v.pixKey, p_active: v.active }), onSuccess: () => { void qc.invalidateQueries({ queryKey: key }); } });
 }
 const errors: Record<string, string> = {
+  request_pending: "Você já tem uma solicitação em análise.",
+  already_creator: "Você já está habilitado como organizador.",
+  invalid_kind: "Escolha o tipo de organizador.",
+  invalid_name: "Informe um nome público entre 2 e 80 caracteres.",
+  invalid_message: "A mensagem pode ter no máximo 500 caracteres.",
+  already_reviewed: "Esta solicitação já foi analisada.",
+  invalid_approval: "Ação inválida.",
   event_not_open: "As inscrições para este evento não estão abertas.",
   event_full: "Não há mais vagas.",
   already_joined: "Você já está inscrito.",
@@ -72,7 +95,7 @@ const errors: Record<string, string> = {
   get insufficient_balance() { return IS_NATIVE ? "Saldo insuficiente. Recarregue seu saldo pelo site 3buk.com para se inscrever." : "Saldo insuficiente. Recarregue seu saldo para se inscrever."; },
   not_joined: "Você não está inscrito neste evento.",
   event_closed: "O prazo para cancelar já encerrou.",
-  not_creator: "Você ainda não foi habilitado como organizador. Fale com a equipe 3buk.", not_found: "Evento não encontrado.", event_locked: "Este evento não pode mais ser editado.", invalid_title: "O título deve ter entre 3 e 120 caracteres.", invalid_dates: "O fim deve ser posterior ao início.", invalid_notice: "O prazo para confirmar deve ser até o início do evento.", invalid_price: "Informe um preço entre R$ 0,00 e R$ 100.000,00.", invalid_people: "Informe pelo menos uma pessoa.", invalid_min: "O mínimo deve estar entre 1 e o total de pessoas solicitadas.", invalid_status: "Esta ação não está disponível para o estado atual do evento.", event_in_past: "O evento já começou ou está no passado.", reason_required: "Informe o motivo da rejeição.", forbidden: "Você não tem permissão para realizar esta ação.",
+  not_creator: "Você ainda não foi habilitado como organizador. Fale com a equipe 3buk.", not_found: "Evento não encontrado.", event_locked: "Este evento não pode mais ser editado.", invalid_title: "O título deve ter entre 3 e 120 caracteres.", invalid_dates: "O fim deve ser posterior ao início.", invalid_notice: "O prazo para confirmar deve ser até o início do evento.", invalid_price: "Informe um preço entre R$ 0,00 e R$ 100.000,00.", invalid_people: "Informe pelo menos uma pessoa.", invalid_min: "O mínimo deve estar entre 1 e o total de pessoas solicitadas.", invalid_status: "Estado inválido.", event_in_past: "O evento já começou ou está no passado.", reason_required: "Informe o motivo da rejeição.", forbidden: "Você não tem permissão para realizar esta ação.",
 };
 export function eventErrorMessage(code: string): string { return errors[code] ?? "Não foi possível concluir a ação. Tente novamente."; }
 export function errorCode(error: unknown): string { return typeof error === "object" && error !== null && "message" in error && typeof error.message === "string" ? error.message : ""; }
