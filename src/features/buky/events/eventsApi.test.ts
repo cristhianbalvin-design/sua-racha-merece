@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { centsFromBrl, eventErrorMessage, eventStatusLabel, fromLocalInput, toLocalInput } from "./eventsApi";
 
+vi.mock("@/lib/platform", () => ({ IS_NATIVE: false }));
 vi.mock("@/lib/supabase", () => ({ supabase: {} }));
 
 describe("centsFromBrl", () => {

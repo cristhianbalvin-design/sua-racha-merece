@@ -212,14 +212,6 @@ export function useCampaignPrizes() {
   const { user } = useAuth();
   return useQuery({ queryKey: ["buky", "campaigns", user?.id, "prizes"], queryFn: api.getCampaignPrizes, enabled: !!user });
 }
-export function useSendToCampaign() {
-  const qc = useQueryClient();
-  return useMutation({ mutationFn: api.sendToCampaign, onSuccess: () => {
-    void qc.invalidateQueries({ queryKey: ["buky", "campaigns"] });
-    void qc.invalidateQueries({ queryKey: qk.summary });
-  } });
-}
-
 
 export function usePartnerCouponCatalog(kind: api.PartnerCouponKind | null) {
   const { user } = useAuth();
