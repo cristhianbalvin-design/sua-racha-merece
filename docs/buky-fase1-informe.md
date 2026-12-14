@@ -91,3 +91,9 @@ SQL `supabase/manual-sql/buky/58_modo_prueba.sql`, aplicado en producción el 14
 - `59_eventos_base.sql` (aplicado 14/12): tablas de organizadores, eventos, participantes y pagos con RLS solo de lectura; motivos `event_reserve` y `event_refund` en la billetera; ajustes de reparto (70/30 eventos, 80/20 fotos extra, pago a 7 dias).
 - `60_eventos_creador_admin.sql` (aplicado 14/12): RPC del organizador (guardar, enviar, cancelar, ver sus eventos), aprobacion o rechazo del admin y listado publico de eventos publicados.
 - Interfaz: pestana Eventos en el admin de Buky, `/app/eventos` y `/app/eventos/meus`. Sin enlace en el menu hasta la parte 3 (inscripcion, reserva y cobro).
+
+## Paso 61 y 62: inscripcion, cierre, pagos y fotos de eventos (Fase 2, partes 3 a 5)
+
+- `61_eventos_inscripcion_cierre.sql` (aplicado 14/12): inscripcion con reserva en saldo, cancelacion con devolucion, cierre atomico (cobra y crea el pago al organizador, o devuelve todo si no llega al minimo), cierre de prueba del admin, cierre automatico cada 5 minutos, mis inscripciones y notificaciones.
+- `62_eventos_pagos_fotos.sql` (aplicado 14/12): ajustes de reparto y precio de foto editables, Pix del organizador, pagos a organizadores, ganancias por fotos extra con disparador sobre `photo_downloads` (80 % por defecto).
+- Interfaz: reservar y cancelar, Minhas inscricoes, cierre de prueba, pestana Pagos de eventos y `/app/eventos/fotos`. Sin enlace en el menu del atleta hasta habilitar la recarga de saldo para eventos.

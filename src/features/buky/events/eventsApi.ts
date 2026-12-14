@@ -10,6 +10,10 @@ export type AdminEvent = CreatorEvent & { creator_id: string; creator_name: stri
 export type EventCreator = { user_id: string; kind: CreatorKind; display_name: string; active: boolean; pix_key: string | null; email: string | null; name: string | null };
 export type SaveEventInput = { event: string | null; title: string; description: string | null; location: string | null; cityCode: string | null; startsAt: string; endsAt: string; noticeClosesAt: string; priceCents: number; peopleRequested: number; minParticipants: number };
 export type SetCreatorInput = { user: string; kind: CreatorKind; displayName: string; pixKey: string | null; active: boolean };
+export type ParticipationStatus = "reserved" | "charged" | "refunded" | "cancelled";
+export type EventParticipation = { id: string; title: string; starts_at: string; notice_closes_at: string; price_cents: number; status: ParticipationStatus; event_status: EventStatus; location: string | null };
+export type ParticipationResult = { event_id: string; status: "reserved" | "cancelled"; balance_cents: number };
+export type CloseEventResult = { event_id: string; result: "closed_ok" | "closed_failed"; participants: number; gross_cents: number; refunded: number } | { event_id: string; already_closed: true };
 type EventResult = { id: string; status: EventStatus };
 async function rpc<T>(name: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase.rpc(name, args);
@@ -28,8 +32,21 @@ export function useCreatorEventActions() {
   const refresh = () => { void qc.invalidateQueries({ queryKey: key }); };
   const save = useMutation({ mutationFn: (v: SaveEventInput) => rpc<EventResult>("buky_creator_save_event", { p_event: v.event, p_title: v.title, p_description: v.description, p_location: v.location, p_city_code: v.cityCode, p_starts_at: v.startsAt, p_ends_at: v.endsAt, p_notice_closes_at: v.noticeClosesAt, p_price_cents: v.priceCents, p_people_requested: v.peopleRequested, p_min_participants: v.minParticipants }), onSuccess: refresh });
   const submit = useMutation({ mutationFn: (event: string) => rpc<EventResult>("buky_creator_submit_event", { p_event: event }), onSuccess: refresh });
-  const cancel = useMutation({ mutationFn: (event: string) => rpc<EventResult>("buky_creator_cancel_event", { p_event: event }), onSuccess: refresh });
+  const cancel = useMutation({ mutationFn: (event: string) => rpc<EventResult>("buky_creator_cancel_event", { p_event: event }), onSuccess: () => { refresh(); void qc.invalidateQueries({ queryKey: ["wallet"] }); } });
   return { save, submit, cancel };
+}
+export function useMyParticipations() {
+  return useQuery({ queryKey: [...key, "participations"], queryFn: () => rpc<EventParticipation[]>("buky_event_my_participation", {}) });
+}
+function useParticipationMutation(name: "buky_event_join" | "buky_event_cancel_participation") {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (event: string) => rpc<ParticipationResult>(name, { p_event: event }), onSuccess: () => { void qc.invalidateQueries({ queryKey: key }); void qc.invalidateQueries({ queryKey: ["wallet"] }); } });
+}
+export function useJoinEvent() { return useParticipationMutation("buky_event_join"); }
+export function useCancelParticipation() { return useParticipationMutation("buky_event_cancel_participation"); }
+export function useAdminCloseEventNow() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (event: string) => rpc<CloseEventResult>("buky_admin_close_event_now", { p_event: event }), onSuccess: () => { void qc.invalidateQueries({ queryKey: key }); void qc.invalidateQueries({ queryKey: ["wallet"] }); } });
 }
 export function useAdminEvents(status: EventStatus | null) {
   return useQuery({ queryKey: [...key, "admin", status], queryFn: () => rpc<AdminEvent[]>("buky_admin_list_events", { p_status: status }) });
@@ -47,6 +64,13 @@ export function useSetEventCreator() {
   return useMutation({ mutationFn: (v: SetCreatorInput) => rpc<{ user_id: string; kind: CreatorKind; active: boolean; created: boolean }>("buky_admin_set_event_creator", { p_user: v.user, p_kind: v.kind, p_display_name: v.displayName, p_pix_key: v.pixKey, p_active: v.active }), onSuccess: () => { void qc.invalidateQueries({ queryKey: key }); } });
 }
 const errors: Record<string, string> = {
+  event_not_open: "As inscrições para este evento não estão abertas.",
+  event_full: "Não há mais vagas.",
+  already_joined: "Você já está inscrito.",
+  own_event: "Você não pode se inscrever no seu próprio evento.",
+  insufficient_balance: "Saldo insuficiente. Recarregue seu saldo para se inscrever.",
+  not_joined: "Você não está inscrito neste evento.",
+  event_closed: "O prazo para cancelar já encerrou.",
   not_creator: "Você ainda não foi habilitado como organizador. Fale com a equipe 3buk.", not_found: "Evento não encontrado.", event_locked: "Este evento não pode mais ser editado.", invalid_title: "O título deve ter entre 3 e 120 caracteres.", invalid_dates: "O fim deve ser posterior ao início.", invalid_notice: "O prazo para confirmar deve ser até o início do evento.", invalid_price: "Informe um preço entre R$ 0,00 e R$ 100.000,00.", invalid_people: "Informe pelo menos uma pessoa.", invalid_min: "O mínimo deve estar entre 1 e o total de pessoas solicitadas.", invalid_status: "Esta ação não está disponível para o estado atual do evento.", event_in_past: "O evento já começou ou está no passado.", reason_required: "Informe o motivo da rejeição.", forbidden: "Você não tem permissão para realizar esta ação.",
 };
 export function eventErrorMessage(code: string): string { return errors[code] ?? "Não foi possível concluir a ação. Tente novamente."; }

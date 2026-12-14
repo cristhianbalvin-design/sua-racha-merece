@@ -13,6 +13,7 @@ const Ranking = lazy(() => import("./pages/Ranking"));
 const Fotos = lazy(() => import("./pages/Fotos"));
 const Eventos = lazy(() => import("./pages/Eventos"));
 const MeusEventos = lazy(() => import("./pages/MeusEventos"));
+const GanhosFotos = lazy(() => import("./pages/GanhosFotos"));
 const CuponsParceiros = lazy(() => import("./pages/CuponsParceiros"));
 const Patrocinio = lazy(() => import("./pages/Patrocinio"));
 const Patrocinio3buk = lazy(() => import("./pages/Patrocinio3buk"));
@@ -137,6 +138,7 @@ export const bukyRoutes = (
       />
       <Route path="eventos" element={<S><Eventos /></S>} />
       <Route path="eventos/meus" element={<S><MeusEventos /></S>} />
+      <Route path="eventos/fotos" element={<S><GanhosFotos /></S>} />
       <Route
         path="fotos"
         element={

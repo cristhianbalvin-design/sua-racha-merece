@@ -3,25 +3,36 @@ import { toast } from "sonner";
 import { brl } from "@/lib/walletApi";
 import { Badge, btnDanger, btnGhost, btnPrimary, card, dt, Field, inputCls } from "./ui";
 import { useAdminRankingSearch, type AdminUser } from "./rankingApi";
-import { errorCode, eventErrorMessage, eventStatusLabel, useAdminEventActions, useAdminEvents, useEventCreators, useSetEventCreator, type AdminEvent, type CreatorKind, type EventStatus } from "../events/eventsApi";
+import { errorCode, eventErrorMessage, eventStatusLabel, useAdminCloseEventNow, useAdminEventActions, useAdminEvents, useEventCreators, useSetEventCreator, type AdminEvent, type CreatorKind, type EventStatus } from "../events/eventsApi";
 
 const kindLabel = (kind: CreatorKind) => kind === "photographer" ? "Fotógrafo" : "Líder";
 function EventCard({ event }: { event: AdminEvent }) {
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
   const { review } = useAdminEventActions();
+  const close = useAdminCloseEventNow();
   const status = eventStatusLabel(event.status);
   const decide = async (approve: boolean) => {
     if (approve && !window.confirm("Aprovar este evento?")) return;
     if (!approve && !reason.trim()) { toast.error(eventErrorMessage("reason_required")); return; }
     try { await review.mutateAsync({ event: event.id, approve, reason: approve ? null : reason.trim() }); toast.success(approve ? "Evento aprovado." : "Evento rejeitado."); setRejecting(false); } catch (error) { toast.error(eventErrorMessage(errorCode(error))); }
   };
+  const closeNow = async () => {
+    if (!window.confirm("Isto encerra o prazo agora e cobra ou devolve os valores de verdade. Use só para testes.")) return;
+    try {
+      const result = await close.mutateAsync(event.id);
+      if ("already_closed" in result) toast.info("O evento já foi encerrado.");
+      else if (result.result === "closed_ok") toast.success(`Evento confirmado: ${result.participants} participantes cobrados.`);
+      else toast.success(`Mínimo não atingido: ${result.refunded} reservas devolvidas.`);
+    } catch (error) { toast.error(eventErrorMessage(errorCode(error))); }
+  };
   return <article className={`${card} space-y-2 p-4`}>
-    <div className="flex flex-wrap items-center gap-2"><h3 className="mr-auto font-bold">{event.title}</h3><Badge tone={status.tone}>{status.label}</Badge></div>
+    <div className="flex flex-wrap items-center gap-2"><h3 className="mr-auto font-bold">{event.title}</h3><Badge tone={status.tone}>{status.label}</Badge>{event.close_is_test && (event.status === "closed_ok" || event.status === "closed_failed") && <Badge tone="yellow">Teste</Badge>}</div>
     <p className="text-sm">{event.creator_name} · {kindLabel(event.creator_kind)} · {dt(event.starts_at)}</p>
     <p className="text-sm">{brl(event.price_cents)} por pessoa · {event.people_requested} pessoas solicitadas · mínimo {event.min_participants} · {event.participants} participantes</p>
     {event.creator_share_bps !== null && <p className="text-sm">Repasse {(event.creator_share_bps / 100).toLocaleString("pt-BR")}%</p>}
     {event.reject_reason && <p className="text-sm text-destructive">Motivo da rejeição: {event.reject_reason}</p>}
+    {event.status === "published" && <button type="button" className={btnDanger} disabled={close.isPending} onClick={() => void closeNow()}>Encerrar prazo agora (teste)</button>}
     {event.status === "pending" && <div className="space-y-2"><div className="flex gap-2"><button type="button" className={btnPrimary} disabled={review.isPending} onClick={() => void decide(true)}>Aprovar</button><button type="button" className={btnDanger} disabled={review.isPending} onClick={() => setRejecting(true)}>Rejeitar</button></div>
       {rejecting && <div className="space-y-2"><Field label="Motivo da rejeição"><textarea className={inputCls} value={reason} onChange={(e) => setReason(e.target.value)} /></Field><div className="flex gap-2"><button type="button" className={btnDanger} disabled={review.isPending || !reason.trim()} onClick={() => void decide(false)}>Confirmar rejeição</button><button type="button" className={btnGhost} onClick={() => setRejecting(false)}>Voltar</button></div></div>}
     </div>}

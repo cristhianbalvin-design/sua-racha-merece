@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { brl } from "@/lib/walletApi";
 import { ErrorBox, fmtDate, ScreenHeader, Spinner } from "../components/ui";
 import { centsFromBrl, errorCode, eventErrorMessage, eventStatusLabel, fromLocalInput, toLocalInput, useCreatorEventActions, useMyCreatorEvents, type CreatorEvent, type SaveEventInput } from "../events/eventsApi";
+import CreatorPayments from "../events/CreatorPayments";
 
 type Form = { title: string; description: string; location: string; city: string; start: string; end: string; notice: string; price: string; people: string; minimum: string };
 const blank: Form = { title: "", description: "", location: "", city: "", start: "", end: "", notice: "", price: "", people: "", minimum: "" };
@@ -48,7 +49,7 @@ export default function MeusEventos() {
   const [editing, setEditing] = useState<CreatorEvent | null | undefined>(undefined);
   const busy = actions.submit.isPending || actions.cancel.isPending;
   const act = async (event: CreatorEvent, action: "submit" | "cancel") => {
-    if (action === "cancel" && !window.confirm("Cancelar este evento?")) return;
+    if (action === "cancel" && !window.confirm(event.status === "published" ? "Cancelar este evento? Todos os participantes serão reembolsados." : "Cancelar este evento?")) return;
     try { await actions[action].mutateAsync(event.id); toast.success(action === "submit" ? "Evento enviado para aprovação." : "Evento cancelado."); } catch (error) { toast.error(eventErrorMessage(errorCode(error))); }
   };
   return <div className="pb-8"><ScreenHeader title="Meus eventos" /><main className="space-y-4 px-6 pt-5">
@@ -59,9 +60,11 @@ export default function MeusEventos() {
       {query.data?.map((event) => { const status = eventStatusLabel(event.status); return <article key={event.id} className="space-y-2 rounded-2xl border border-[var(--buky-line)] p-4">
         <h2 className="font-bold">{event.title}</h2><span className={`inline-block rounded-full px-2 py-1 text-xs ${tones[status.tone]}`}>{status.label}</span>
         <p className="text-sm">{fmtDate(event.starts_at, { dateStyle: "short", timeStyle: "short" })} · {brl(event.price_cents)} por pessoa · {event.participants} participantes</p>
+        {event.status === "published" && <p className="text-sm text-[var(--buky-muted)]">Prazo para confirmar: {fmtDate(event.notice_closes_at, { dateStyle: "short", timeStyle: "short" })}</p>}
         {event.status === "rejected" && <p className="rounded-xl bg-red-500/15 p-3 text-sm text-red-300">Motivo da rejeição: {event.reject_reason || "Não informado"}</p>}
-        <div className="flex flex-wrap gap-2">{(event.status === "draft" || event.status === "rejected") && <button type="button" className={button} onClick={() => setEditing(event)}>Editar</button>}{event.status === "draft" && <button type="button" className={button} disabled={busy} onClick={() => void act(event, "submit")}>Enviar para aprovação</button>}{["draft", "pending", "rejected"].includes(event.status) && <button type="button" className={button} disabled={busy} onClick={() => void act(event, "cancel")}>Cancelar</button>}</div>
+        <div className="flex flex-wrap gap-2">{(event.status === "draft" || event.status === "rejected") && <button type="button" className={button} onClick={() => setEditing(event)}>Editar</button>}{event.status === "draft" && <button type="button" className={button} disabled={busy} onClick={() => void act(event, "submit")}>Enviar para aprovação</button>}{["draft", "pending", "rejected", "published"].includes(event.status) && <button type="button" className={button} disabled={busy} onClick={() => void act(event, "cancel")}>Cancelar</button>}</div>
       </article>; })}
     </>}
+    <CreatorPayments />
   </main></div>;
 }
