@@ -3,7 +3,7 @@ import { SHOW_FACE_SEARCH } from "@/config/features";
 import { apiCountPendingPhotos } from "@/lib/moderationApi";
 import { useAdminCreatorRequests, useAdminEvents } from "@/features/buky/events/eventsApi";
 import { useAdminPayouts } from "@/features/buky/events/payoutsApi";
-import type { AdminBadgeKey } from "./adminNav";
+import type { AdminBadgeKey } from "./adminNavConfig";
 
 /**
  * Contadores pendientes del menú. Reutiliza las mismas consultas (y claves de caché)
