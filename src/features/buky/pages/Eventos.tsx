@@ -13,10 +13,10 @@ const participation: Record<ParticipationStatus, { label: string; tone: ChipTone
   reserved: { label: "Reservado", tone: "yellow" }, charged: { label: "Confirmado", tone: "soft" }, refunded: { label: "Devolvido", tone: "muted" }, cancelled: { label: "Cancelado", tone: "muted" },
 };
 
-function EventCard({ event }: { event: PublishedEvent }) {
+function EventCard({ event, own }: { event: PublishedEvent; own: boolean }) {
   const d = dateParts(event.starts_at);
   const open = Date.parse(event.notice_closes_at) > Date.now();
-  const status = event.i_joined ? <Chip tone="neon">Inscrito</Chip> : event.spots_left <= 0 ? <Chip tone="muted">Esgotado</Chip> : !open ? <Chip tone="muted">Encerrado</Chip> : null;
+  const status = own ? <Chip tone="muted">Seu evento</Chip> : event.i_joined ? <Chip tone="neon">Inscrito</Chip> : event.spots_left <= 0 ? <Chip tone="muted">Esgotado</Chip> : !open ? <Chip tone="muted">Encerrado</Chip> : null;
   return (
     <Link to={`/app/eventos/${event.id}`} className={`flex gap-3.5 rounded-[22px] border bg-[var(--buky-surface)] p-3.5 ${event.i_joined ? "border-[var(--buky-neon)]" : "border-[var(--buky-line)]"}`}>
       <DateBlock iso={event.starts_at} active={event.i_joined || (open && event.spots_left > 0)} />
@@ -35,6 +35,8 @@ function EventCard({ event }: { event: PublishedEvent }) {
 
 function Proximos() {
   const events = useEventsPublished();
+  const mine = useMyCreatorEvents();
+  const ownIds = new Set(mine.data?.map((e) => e.id) ?? []);
   if (events.isLoading) return <Spinner label="Carregando eventos" />;
   if (events.isError) return <ErrorBox message="Não foi possível carregar os eventos." onRetry={() => void events.refetch()} />;
   if (!events.data?.length) return <p className="py-10 text-center text-sm text-[var(--buky-muted)]">Nenhum evento publicado no momento.</p>;
@@ -42,7 +44,7 @@ function Proximos() {
   return <>{Object.entries(groups).map(([month, list]) => (
     <section key={month} className="space-y-3">
       <h2 className="buky-label text-[var(--buky-muted)]">{month}</h2>
-      {list.map((e) => <EventCard key={e.id} event={e} />)}
+      {list.map((e) => <EventCard key={e.id} event={e} own={ownIds.has(e.id)} />)}
     </section>
   ))}</>;
 }

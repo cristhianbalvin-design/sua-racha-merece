@@ -97,7 +97,7 @@ function EventForm({ event, onClose }: { event: CreatorEvent | null; onClose: ()
       <Field label="Nome do evento"><input className={input} value={form.title} onChange={(e) => change("title")(e.target.value)} maxLength={120} placeholder="Ex.: Treino coletivo na orla" /></Field>
       <Field label="Descrição (opcional)"><textarea className={`${input} h-24 py-3`} value={form.description} onChange={(e) => change("description")(e.target.value)} /></Field>
       <Field label="Local"><input className={input} value={form.location} onChange={(e) => change("location")(e.target.value)} placeholder="Ex.: Praia de Icaraí, posto 5" /></Field>
-      <div className="text-[13px] font-semibold text-[var(--buky-muted)]">Cidade (opcional)<div className="mt-1.5"><CityPicker value={city} onChange={setCity} /></div></div>
+      <div><CityPicker value={city} onChange={setCity} /><p className="mt-1 text-xs text-[var(--buky-faint)]">Opcional. Ajuda quem está perto a encontrar o evento.</p></div>
     </section>}
 
     {step === 2 && <section className="mt-6 space-y-4">
