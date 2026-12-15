@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { NavLink } from "react-router-dom";
 import type { City } from "../lib/api";
 import { searchCatalog } from "../lib/citySearch";
 import { useAllCities } from "../lib/hooks";
@@ -13,6 +14,48 @@ export const btnGhost =
 export const btnDanger =
   "bg-destructive/15 text-destructive text-xs font-bold px-4 py-2.5 rounded-xl inline-flex items-center gap-2 hover:bg-destructive/25 disabled:opacity-50";
 export const card = "bg-card rounded-2xl card-shadow";
+
+/** Pestañas de sub-sección (rutas hijas) con contador opcional. */
+export function SubTabs({ tabs, label }: { tabs: { to: string; label: string; end?: boolean; count?: number }[]; label: string }) {
+  return (
+    <nav aria-label={label} className="mb-5 flex gap-1 overflow-x-auto border-b border-border">
+      {tabs.map((t) => (
+        <NavLink
+          key={t.to}
+          to={t.to}
+          end={t.end}
+          className={({ isActive }) =>
+            `-mb-px flex items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-bold transition-colors ${isActive ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`
+          }
+        >
+          {t.label}
+          {t.count !== undefined && t.count > 0 && <span className="rounded-full bg-yellow-500/20 px-2 py-0.5 text-[11px] text-yellow-400">{t.count}</span>}
+        </NavLink>
+      ))}
+    </nav>
+  );
+}
+
+/** Barra de filtros: título de la lista a la izquierda y controles a la derecha. */
+export function FilterBar({ title, children }: { title?: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-end gap-3">
+      {title && <h2 className="mr-auto text-lg font-bold">{title}</h2>}
+      {!title && <span className="mr-auto" />}
+      {children}
+    </div>
+  );
+}
+
+/** Estados de lista: cargando, error con reintento y vacío. */
+export function ListState({ loading, error, empty, loadingText = "Carregando…", errorText = "Não foi possível carregar os dados.", emptyText, onRetry }: {
+  loading?: boolean; error?: boolean; empty?: boolean; loadingText?: string; errorText?: string; emptyText: string; onRetry?: () => void;
+}) {
+  if (loading) return <p className="text-sm text-muted-foreground">{loadingText}</p>;
+  if (error) return <p className="text-sm text-destructive">{errorText} {onRetry && <button type="button" className="underline" onClick={onRetry}>Tentar novamente</button>}</p>;
+  if (empty) return <div className={`${card} p-8 text-center text-sm text-muted-foreground`}>{emptyText}</div>;
+  return null;
+}
 
 export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
   return (

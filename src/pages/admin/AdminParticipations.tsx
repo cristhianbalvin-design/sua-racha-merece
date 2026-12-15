@@ -5,6 +5,7 @@ import { apiGetParticipations, apiGetUsers, apiGetCampaigns, apiGetSports } from
 import { Participation, User, Campaign } from '@/data/mockData';
 import { ChevronDown, Mail, Search, X } from 'lucide-react';
 import { shouldShowIncompleteEmailLink } from '@/lib/participationRules';
+import AdminPageHeader from '@/components/admin/AdminPageHeader';
 
 const spring = { type: "spring" as const, duration: 0.4, bounce: 0 };
 
@@ -85,7 +86,7 @@ const AdminParticipations = () => {
 
   return (
     <div className="max-w-6xl mx-auto">
-      <h1 className="font-bold italic text-2xl text-foreground mb-6">PARTICIPAÇÕES</h1>
+      <AdminPageHeader />
 
       {/* Filters — grid 3×2 with custom dropdown arrow */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mb-6">

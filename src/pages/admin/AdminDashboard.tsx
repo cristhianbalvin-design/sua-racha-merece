@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { apiGetUsers, apiGetCampaigns, apiGetParticipations } from '@/lib/mockApi';
 import { User, Campaign, Participation } from '@/data/mockData';
+import AdminPageHeader from '@/components/admin/AdminPageHeader';
 
 const spring = { type: 'spring' as const, duration: 0.5, bounce: 0 };
 
@@ -217,12 +218,7 @@ const AdminDashboard = () => {
   return (
     <div className="max-w-7xl mx-auto space-y-8">
       {/* Header */}
-      <div>
-        <h1 className="font-bold italic text-2xl text-foreground">DASHBOARD</h1>
-        <p className="text-xs text-muted-foreground mt-1">
-          Visão geral da plataforma · Dados em tempo real
-        </p>
-      </div>
+      <AdminPageHeader />
 
       {/* ── KPI Grid ── */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">

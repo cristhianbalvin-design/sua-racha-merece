@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase';
 import { Participation, User, Campaign } from '@/data/mockData';
 import { Gift, Search, X } from 'lucide-react';
 import { toast } from 'sonner';
+import AdminPageHeader from '@/components/admin/AdminPageHeader';
 
 const spring = { type: "spring" as const, duration: 0.4, bounce: 0 };
 
@@ -187,7 +188,7 @@ const AdminWinners = () => {
 
   return (
     <div className="max-w-6xl mx-auto">
-      <h1 className="font-bold italic text-2xl text-foreground mb-6">GANADORES</h1>
+      <AdminPageHeader />
 
       {/* ── Search + Filters ── */}
       <div className="flex flex-wrap gap-3 mb-5 items-end">

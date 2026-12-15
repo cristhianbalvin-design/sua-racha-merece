@@ -7,6 +7,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, Check, Trash2, Image as ImageIcon, Edit, Eye, EyeOff } from 'lucide-react';
 import { apiGetCampaigns, apiAddCampaign, apiUpdateCampaign, apiDeleteCampaign, apiGetSports, apiGetRegions, apiUploadCampaignImage, apiGetParticipationCountsByCampaign } from '@/lib/mockApi';
 import type { CampaignStatus, Campaign } from '@/data/mockData';
+import AdminPageHeader from '@/components/admin/AdminPageHeader';
 
 const spring = { type: "spring" as const, duration: 0.4, bounce: 0 };
 
@@ -261,8 +262,7 @@ const AdminCampaigns = () => {
 
   return (
     <div className="max-w-5xl mx-auto">
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="font-bold italic text-2xl text-foreground">CAMPANHAS</h1>
+      <AdminPageHeader actions={<>
         <motion.button
           onClick={() => {
             setEditingCampaignId(null);
@@ -276,9 +276,9 @@ const AdminCampaigns = () => {
           className="bg-primary text-primary-foreground text-ui text-xs px-5 py-2.5 rounded-xl btn-shadow flex items-center gap-2"
         >
           <Plus size={16} />
-          NOVA CAMPANHA
+          Nova campanha
         </motion.button>
-      </div>
+      </>} />
 
       {/* Filters */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">

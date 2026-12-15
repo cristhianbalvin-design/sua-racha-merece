@@ -7,6 +7,7 @@ import type { TermsAndConditions } from '@/data/mockData';
 // Import ReactQuill and its snow stylesheet
 import ReactQuill, { Quill } from 'react-quill';
 import 'react-quill/dist/quill.snow.css';
+import AdminPageHeader from '@/components/admin/AdminPageHeader';
 
 // Register a custom 'hr' format in Quill safely
 try {
@@ -244,16 +245,7 @@ const AdminTerms = () => {
         }
       `}</style>
 
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="font-bold italic text-2xl text-foreground flex items-center gap-2">
-            TERMOS E CONDIÇÕES
-          </h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Gerencie o contrato de Termos de Uso e Política de Privacidade exibido no registro.
-          </p>
-        </div>
-
+      <AdminPageHeader actions={<>
         {/* Tab Controls */}
         <div className="flex bg-muted/50 p-1 rounded-xl border border-border">
           <button
@@ -279,7 +271,7 @@ const AdminTerms = () => {
             Histórico ({history.length})
           </button>
         </div>
-      </div>
+      </>} />
 
       {error && (
         <div className="flex items-center gap-3 p-4 bg-destructive/10 border border-destructive/20 text-destructive rounded-xl text-sm animate-in fade-in">

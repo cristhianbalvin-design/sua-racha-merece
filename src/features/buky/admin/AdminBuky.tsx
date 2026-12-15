@@ -1,7 +1,8 @@
-import { NavLink, Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { getKpis } from "./adminApi";
 import { card } from "./ui";
+import AdminPageHeader from "@/components/admin/AdminPageHeader";
 import AdminLive from "./AdminLive";
 import AdminHeat from "./AdminHeat";
 import AdminRotas from "./AdminRotas";
@@ -16,23 +17,6 @@ import AdminPatrocinio3buk from "./AdminPatrocinio3buk";
 import AdminRanking from "./AdminRanking";
 import AdminEventos from "./AdminEventos";
 import AdminPagos from "./AdminPagos";
-
-const TABS = [
-  { to: "ao-vivo", label: "Ao vivo" },
-  { to: "mapa-calor", label: "Mapa de calor" },
-  { to: "rotas", label: "Rotas" },
-  { to: "ranking", label: "Ranking" },
-  { to: "eventos", label: "Eventos" },
-  { to: "pagos-eventos", label: "Pagos de eventos" },
-  { to: "campanhas", label: "Campanhas" },
-  { to: "patrocinadores", label: "Patrocinadores" },
-  { to: "patrocinio-3buk", label: "Patrocínio 3buk" },
-  { to: "cupons-parceiros", label: "Cupons parceiros" },
-  { to: "treinos", label: "Treinos e atletas" },
-  { to: "avisos", label: "Avisos" },
-  { to: "loja", label: "Loja" },
-  { to: "config", label: "Configurações" },
-];
 
 function Kpis() {
   const { data: k } = useQuery({ queryKey: ["admin-buky", "kpis"], queryFn: getKpis, staleTime: 60_000 });
@@ -57,33 +41,24 @@ function Kpis() {
   );
 }
 
-/** Sección Buky del admin de 3BUK: /admin/buky/* */
+/**
+ * Sección Buky del admin de 3BUK: /admin/buky/*.
+ * La navegación entre páginas vive en el menú lateral (AdminNav); acá solo el encabezado y las rutas.
+ */
 export default function AdminBuky() {
   return (
     <div className="mx-auto max-w-6xl">
-      <h1 className="mb-4 text-2xl font-bold italic text-foreground">BUKY</h1>
-      <Kpis />
-      <nav className="mb-6 flex gap-2 overflow-x-auto pb-1">
-        {TABS.map((t) => (
-          <NavLink
-            key={t.to}
-            to={t.to}
-            className={({ isActive }) =>
-              `whitespace-nowrap rounded-full px-4 py-2 text-xs font-bold ${isActive ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground"}`
-            }
-          >
-            {t.label.toUpperCase()}
-          </NavLink>
-        ))}
-      </nav>
+      <AdminPageHeader />
       <Routes>
-        <Route index element={<Navigate to="rotas" replace />} />
-        <Route path="ao-vivo" element={<AdminLive />} />
+        <Route index element={<Navigate to="ao-vivo" replace />} />
+        <Route path="ao-vivo" element={<><Kpis /><AdminLive /></>} />
         <Route path="mapa-calor" element={<AdminHeat />} />
         <Route path="rotas" element={<AdminRotas />} />
         <Route path="ranking" element={<AdminRanking />} />
-        <Route path="eventos" element={<AdminEventos />} />
-        <Route path="pagos-eventos" element={<AdminPagos />} />
+        <Route path="eventos/*" element={<AdminEventos />} />
+        <Route path="pagamentos-eventos/*" element={<AdminPagos />} />
+        {/* URL antigua */}
+        <Route path="pagos-eventos" element={<Navigate to="/admin/buky/pagamentos-eventos" replace />} />
         <Route path="campanhas" element={<AdminCampanhas />} />
         <Route path="patrocinadores" element={<AdminPatrocinadores />} />
         <Route path="patrocinio-3buk" element={<AdminPatrocinio3buk />} />
@@ -92,6 +67,7 @@ export default function AdminBuky() {
         <Route path="avisos" element={<AdminAvisos />} />
         <Route path="loja" element={<AdminLoja />} />
         <Route path="config" element={<AdminConfig />} />
+        <Route path="*" element={<Navigate to="ao-vivo" replace />} />
       </Routes>
     </div>
   );

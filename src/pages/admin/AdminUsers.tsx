@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { User } from '@/data/mockData';
 import { buildUsersCsv } from '@/lib/csv';
 import { AdminUserSportProfileSection } from '@/components/admin/AdminUserSportProfileSection';
+import AdminPageHeader from '@/components/admin/AdminPageHeader';
 
 const spring = { type: "spring" as const, duration: 0.4, bounce: 0 };
 
@@ -83,8 +84,7 @@ const AdminUsers = () => {
 
   return (
     <div className="max-w-4xl mx-auto">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-bold italic text-2xl text-foreground">USUÁRIOS REGISTRADOS</h1>
+      <AdminPageHeader actions={
         <button
           type="button"
           onClick={handleExportCsv}
@@ -92,9 +92,9 @@ const AdminUsers = () => {
           className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-bold text-primary-foreground disabled:opacity-50"
         >
           <Download size={15} />
-          EXPORTAR CSV
+          Exportar CSV
         </button>
-      </div>
+      } />
 
       <div className="flex flex-col sm:flex-row gap-3 mb-4">
         <div className="relative flex-1">

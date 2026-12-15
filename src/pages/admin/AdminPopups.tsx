@@ -9,6 +9,7 @@ import {
   apiUploadHomePopupImage,
 } from '@/lib/mockApi';
 import type { HomePopup } from '@/data/mockData';
+import AdminPageHeader from '@/components/admin/AdminPageHeader';
 
 const spring = { type: "spring" as const, duration: 0.4, bounce: 0 };
 
@@ -98,9 +99,7 @@ const AdminPopups = () => {
 
   return (
     <div className="max-w-6xl mx-auto">
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="font-bold italic text-2xl text-foreground">POPUPS DO HOME</h1>
-      </div>
+      <AdminPageHeader />
 
       <div className="grid lg:grid-cols-[0.95fr_1.05fr] gap-6">
         <form onSubmit={handleCreate} className="bg-card rounded-2xl p-6 card-shadow space-y-4">

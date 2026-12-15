@@ -58,7 +58,7 @@ export default function AdminPatrocinio3buk() {
   };
   return <div className="space-y-4">
     {dialog}
-    <div className="flex items-center justify-between"><h2 className="text-xl font-bold">Patrocínio 3buk</h2><button type="button" className={btnPrimary} onClick={() => setDraft({ ...empty })}>Nova edição</button></div>
+    <div className="flex items-center justify-end"><button type="button" className={btnPrimary} onClick={() => setDraft({ ...empty })}>Nova edição</button></div>
     {draft && <div className={`${card} grid gap-3 p-4 md:grid-cols-2`}>
       <Field label="Nome"><input className={inputCls} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></Field>
       <Field label="Estado"><select className={inputCls} value={draft.status} onChange={(e) => setDraft({ ...draft, status: e.target.value as Draft["status"] })}><option value="closed">Fechada</option><option value="open">Aberta</option></select></Field>
