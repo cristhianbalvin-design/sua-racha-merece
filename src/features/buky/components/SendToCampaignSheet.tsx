@@ -10,7 +10,7 @@ const errors: Record<string, string> = {
   invalid_amount: "Informe uma quantidade válida de Bukys.",
   city_required: "Cadastre sua cidade no perfil antes de enviar.",
   insufficient_bukys: "Seu saldo de Bukys é insuficiente.",
-  daily_send_limit: "Você atingiu o limite diário de envio. Consulte a quantidade já enviada hoje.",
+  daily_send_limit: "Não foi possível enviar agora. Atualize o app e tente novamente.",
   ranking_frozen: "O ranking está congelado. Tente novamente após a reabertura.",
   ranking_cycle_changed: "O ciclo mudou. Atualize os dados antes de enviar.",
   user_not_found: "Não foi possível encontrar seu perfil."
@@ -35,15 +35,15 @@ export default function SendToCampaignSheet({ open, balance, onClose }: { open: 
   }, [open]);
   useEffect(() => {
     if (!open) return;
-    setAmount(Math.max(1, Math.min(balance, 21)));
+    setAmount(Math.max(1, balance));
     try { setUncertain(sessionStorage.getItem(storageKey) === "1"); } catch { setUncertain(false); }
   }, [open, storageKey, balance]);
   if (!open) return null;
   const frozen = ranking.data?.state === "frozen" || (cycle.data ? cycleIsFrozen(cycle.data, now) : true);
   const busy = checking || send.isPending;
-  const change = (n: number) => setAmount(Math.max(1, Math.min(balance, 21, Math.round(n))));
+  const change = (n: number) => setAmount(Math.max(1, Math.min(balance, Math.round(n))));
   const submit = async () => {
-    if (submitting.current || busy || uncertain || !Number.isInteger(amount) || amount < 1 || amount > balance || amount > 21) return;
+    if (submitting.current || busy || uncertain || !Number.isInteger(amount) || amount < 1 || amount > balance) return;
     submitting.current = true;
     setChecking(true);
     let current;
@@ -78,20 +78,20 @@ export default function SendToCampaignSheet({ open, balance, onClose }: { open: 
     <div className="max-h-[75svh] overflow-auto">
       <p className="buky-label text-[var(--buky-neon)]">Ranking mensal</p>
       <h2 className="font-buky mt-1 text-[32px]">Quantos Bukys enviar?</h2>
-      <p className="text-sm text-[var(--buky-muted)]">Saldo disponível: {balance} Bukys · limite diário de envio: 21 Bukys</p>
+      <p className="text-sm text-[var(--buky-muted)]">Saldo disponível: {balance} Bukys. Envie quantos quiser, quantas vezes quiser.</p>
       {frozen ? <p className="mt-3 rounded-xl border border-[#866b2d] bg-[#2a220f] p-3 text-sm text-[#ffd27a]" role="status">O ranking está congelado. Volta às 00:01.</p> : cycle.data && <CycleStatus cycle={cycle.data} />}
       {cycle.isError && <p className="mt-3 text-sm">Não foi possível verificar o ciclo. <button type="button" className="text-[var(--buky-neon)]" onClick={() => void cycle.refetch()}>Tentar novamente</button></p>}
       {balance < 1 && <p className="mt-3 text-sm text-[#ffd27a]">Você não tem Bukys disponíveis para enviar.</p>}
       <div className="mt-4 flex items-center justify-between gap-3">
         <button type="button" aria-label="Diminuir" className="h-12 w-12 rounded-full border border-[var(--buky-line)]" disabled={busy || uncertain || amount <= 1} onClick={() => change(amount - 1)}>−</button>
-        <input aria-label="Quantidade de Bukys" type="number" min={1} max={Math.min(balance, 21)} value={amount} disabled={busy || uncertain || balance < 1} onChange={(e) => setAmount(Number(e.target.value))} className="w-32 bg-transparent text-center font-buky text-5xl text-[var(--buky-neon)]" />
-        <button type="button" aria-label="Aumentar" className="h-12 w-12 rounded-full border border-[var(--buky-line)]" disabled={busy || uncertain || amount >= Math.min(balance, 21)} onClick={() => change(amount + 1)}>+</button>
+        <input aria-label="Quantidade de Bukys" type="number" min={1} max={balance} value={amount} disabled={busy || uncertain || balance < 1} onChange={(e) => setAmount(Number(e.target.value))} className="w-32 bg-transparent text-center font-buky text-5xl text-[var(--buky-neon)]" />
+        <button type="button" aria-label="Aumentar" className="h-12 w-12 rounded-full border border-[var(--buky-line)]" disabled={busy || uncertain || amount >= balance} onClick={() => change(amount + 1)}>+</button>
       </div>
-      <div className="mt-3 flex gap-2">{[["Metade", Math.ceil(balance / 2)], ["Até 21", balance]].map(([label, value]) => <button key={label} type="button" disabled={busy || uncertain || balance < 1} className="flex-1 rounded-full border border-[var(--buky-line)] p-2" onClick={() => change(Number(value))}>{label}</button>)}</div>
-      <p className="mt-3 text-sm text-[var(--buky-muted)]">O saldo não enviado permanece na sua bolsa para o próximo mês. O limite diário considera envios anteriores.</p>
+      <div className="mt-3 flex gap-2">{[["Metade", Math.ceil(balance / 2)], ["Tudo", balance]].map(([label, value]) => <button key={label} type="button" disabled={busy || uncertain || balance < 1} className="flex-1 rounded-full border border-[var(--buky-line)] p-2" onClick={() => change(Number(value))}>{label}</button>)}</div>
+      <p className="mt-3 text-sm text-[var(--buky-muted)]">O saldo não enviado permanece na sua bolsa para o próximo mês.</p>
       {uncertain && <div className="mt-3 rounded-xl border border-[#866b2d] p-3 text-sm text-[#ffd27a]"><p>Não foi possível confirmar o último envio. Confira seu saldo e sua posição antes de enviar novamente; uma nova tentativa pode criar outro envio.</p><button type="button" className="mt-2 font-semibold underline" onClick={() => { try { sessionStorage.removeItem(storageKey); } catch { /* Sem armazenamento disponível. */ } setUncertain(false); }}>Já conferi meu saldo e ranking</button></div>}
     </div>
-    <button type="button" className="buky-btn mt-4" disabled={busy || uncertain || frozen || cycle.isError || balance < 1 || amount < 1 || amount > balance || amount > 21 || !Number.isInteger(amount)} onClick={() => void submit()}>{busy ? "Enviando..." : `Enviar ${amount} Bukys`}</button>
+    <button type="button" className="buky-btn mt-4" disabled={busy || uncertain || frozen || cycle.isError || balance < 1 || amount < 1 || amount > balance || !Number.isInteger(amount)} onClick={() => void submit()}>{busy ? "Enviando..." : `Enviar ${amount} Bukys`}</button>
     <button type="button" className="mt-2 w-full py-3 text-sm text-[var(--buky-muted)]" disabled={busy} onClick={onClose}>Fechar</button>
   </Sheet>;
 }

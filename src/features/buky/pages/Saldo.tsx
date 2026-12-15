@@ -1,4 +1,5 @@
-import { EVENT_WALLET_TOPUPS_ENABLED, PAYMENTS_ENABLED, PAYMENT_MANAGEMENT_MESSAGE, TOPUPS_ENABLED } from "@/config/features";
+import { PAYMENTS_ENABLED, PAYMENT_MANAGEMENT_MESSAGE, TOPUPS_ENABLED } from "@/config/features";
+import { App as CapApp } from "@capacitor/app";
 import { IS_NATIVE } from "@/lib/platform";
 import { topupCents } from "@/lib/walletApi";
 import { useEffect, useState } from "react";
@@ -34,12 +35,29 @@ export default function Saldo() {
     void qc.invalidateQueries({ queryKey: ["photo-status"] });
   };
 
-  // Respaldo del webhook y retorno de Mercado Pago (?pagamento=success|pending|failure)
+  // Respaldo del webhook: verifica pagos pendientes al abrir la pantalla.
   useEffect(() => {
     void apiSyncPayments()
       .then((r) => r.applied && (toast.success(W.confirmado), refresh()))
       .catch(() => {});
-    const r = params.get("pagamento");
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // App nativa: al volver de Mercado Pago (la app pasa a primer plano) se verifica el pago y se recarga el saldo.
+  useEffect(() => {
+    if (!IS_NATIVE) return;
+    const listener = CapApp.addListener("resume", () => {
+      void apiSyncPayments()
+        .then((r) => { if (r.applied) toast.success(W.confirmado); })
+        .catch(() => {})
+        .finally(refresh);
+    });
+    return () => { void listener.then((handle) => handle.remove()); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Retorno de Mercado Pago (?pagamento=success|pending|failure), por la web o por el enlace tresbuk:// de la app.
+  const retorno = params.get("pagamento");
+  useEffect(() => {
+    const r = retorno;
     if (!r) return;
     if (r === "success") toast.success(W.recebido);
     else if (r === "pending") toast(W.pendente);
@@ -53,13 +71,15 @@ export default function Saldo() {
       clearTimeout(t1);
       clearTimeout(t2);
     };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [retorno]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pay = async (key: string, input: Parameters<typeof apiCreateCheckout>[0]) => {
     if (busy) return;
     setBusy(key);
     try {
-      window.location.assign(await apiCreateCheckout({ ...input, returnTo: "app" }));
+      // En la app nativa la URL de Mercado Pago se abre en el navegador del sistema y vuelve por /pagamento-concluido.
+      window.location.assign(await apiCreateCheckout({ ...input, returnTo: IS_NATIVE ? "native" : "app" }));
+      if (IS_NATIVE) setBusy(null);
     } catch {
       toast.error(W.erroPagamento);
       setBusy(null);
@@ -109,10 +129,7 @@ export default function Saldo() {
         <button type="button" className="buky-btn mt-2" disabled={busy !== null || topupCents(otherAmount) === null} onClick={() => void pay("other", { product: "wallet_topup", amountCents: topupCents(otherAmount)! })}>Recarregar outro valor</button>
         <p className="mt-2 text-[12px] text-[var(--buky-faint)]">{W.devolucao}</p>
         </>}
-        </> : IS_NATIVE && EVENT_WALLET_TOPUPS_ENABLED ? <div className="mt-4 text-sm">
-          <p>Para recarregar seu saldo, acesse o site 3buk.com no navegador do celular. Depois, volte aqui para reservar vagas em eventos.</p>
-          <a className="buky-btn mt-3 inline-block text-center" href="https://www.3buk.com/app/perfil/saldo" target="_blank" rel="noopener noreferrer">Abrir 3buk.com para recarregar</a>
-        </div> : <p className="mt-4 text-sm">{PAYMENT_MANAGEMENT_MESSAGE}</p>}
+        </> : <p className="mt-4 text-sm">{PAYMENT_MANAGEMENT_MESSAGE}</p>}
       </section>
 
       {s && (

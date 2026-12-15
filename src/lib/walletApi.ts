@@ -59,7 +59,7 @@ export async function apiGetMyWallet(): Promise<MyWallet> {
  * Abre el pago en Mercado Pago. premium_annual: R$50 (siempre dinero nuevo, nunca saldo).
  * wallet_topup: solo los montos permitidos (el servidor lo valida). Devuelve la URL de pago.
  */
-export async function apiCreateCheckout(input: { product: 'premium_annual' | 'wallet_topup'; amountCents?: number; returnTo?: 'app' | 'web' }): Promise<string> {
+export async function apiCreateCheckout(input: { product: 'premium_annual' | 'wallet_topup'; amountCents?: number; returnTo?: 'app' | 'web' | 'native' }): Promise<string> {
   const { data, error } = await supabase.functions.invoke('create-premium-checkout', {
     body: { product: input.product, amount_cents: input.amountCents, return_to: input.returnTo ?? 'web' },
   });

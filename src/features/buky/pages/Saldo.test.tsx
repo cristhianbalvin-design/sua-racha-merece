@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 import Saldo from "./Saldo";
 
 vi.mock("@/lib/platform", () => ({ IS_NATIVE: true }));
+vi.mock("@capacitor/app", () => ({ App: { addListener: vi.fn(() => Promise.resolve({ remove: vi.fn() })) } }));
 vi.mock("@/lib/walletApi", () => ({
   apiGetMyWallet: async () => ({ balance_cents: 0, premium: null, premium_price_cents: 5000, topup_options: [2000], photo_price_cents: 1000, movements: [] }),
   apiSyncPayments: async () => ({ applied: false }),
@@ -19,12 +20,12 @@ vi.mock("../lib/hooks", () => ({ useBukyProfile: () => ({}) }));
 vi.mock("../components/PaymentsConfig", () => ({ usePaymentsConfig: () => ({ data: { mode: "mercadopago" } }), ManualPaymentCard: () => null }));
 
 describe("saldo no aplicativo nativo", () => {
-  it("orienta a recarga pelo site sem mostrar os valores de recarga", async () => {
+  it("mostra os valores de recarga no app, sem mandar para o site", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={client}><MemoryRouter><Saldo /></MemoryRouter></QueryClientProvider>);
 
-    expect(await screen.findByText(/Para recarregar seu saldo/)).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Abrir 3buk.com para recarregar" }).getAttribute("href")).toBe("https://www.3buk.com/app/perfil/saldo");
-    expect(screen.queryByRole("button", { name: /R\$\s*20,00/ })).toBeNull();
+    expect(await screen.findByRole("button", { name: /R\$\s*20,00/ })).toBeTruthy();
+    expect(screen.queryByText(/Para recarregar seu saldo, acesse o site/)).toBeNull();
+    expect(screen.queryByRole("link", { name: "Abrir 3buk.com para recarregar" })).toBeNull();
   });
 });

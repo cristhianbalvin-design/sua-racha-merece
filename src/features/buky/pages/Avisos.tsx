@@ -21,6 +21,7 @@ function avisoIcon(type: string): LucideIcon {
 /** Destino al tocar un aviso (o null si no abre nada). */
 export function avisoDestination(type: string): string | null {
   if (["event_creator_approved", "event_approved", "event_rejected", "event_payout_paid"].includes(type)) return "/app/eventos/meus";
+  if (type === "event_new_in_city") return "/app/eventos";
   if (type.startsWith("event_")) return "/app/eventos?aba=inscricoes";
   if (["buky_raffle_won", "buky_raffle_substitute", "buky_prize_redeemed"].includes(type)) return "/app/campanhas?aba=resultados";
   return null;

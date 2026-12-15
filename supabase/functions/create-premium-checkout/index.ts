@@ -2,7 +2,7 @@
 // 3BUK · Premium anual (R$ 50, pago único) y recargas de saldo · Mercado Pago Checkout Pro
 // Edge Function create-premium-checkout  (verify_jwt ACTIVADO)
 //
-// Cuerpo (opcional): { product?: "premium_annual" | "wallet_topup", amount_cents?: number, return_to?: "app" | "web" }
+// Cuerpo (opcional): { product?: "premium_annual" | "wallet_topup", amount_cents?: number, return_to?: "app" | "web" | "native" }
 //   · premium_annual (por defecto): R$ 50. Siempre dinero nuevo: el saldo no paga el Premium.
 //   · wallet_topup: solo los montos de app_settings.wallet_topup_options (hoy R$20, R$30 y R$50).
 //
@@ -87,7 +87,10 @@ serve(async (req) => {
       }
       amountCents = amount;
     }
-    const back = body.return_to === "app" ? `${siteUrl}/app/perfil/saldo?pagamento=` : `${siteUrl}/creditos?premium=`;
+    // "native": la app abre Mercado Pago en el navegador del sistema; al terminar vuelve a una página
+    // pública (sin inicio de sesión) que reabre la app con tresbuk://app/perfil/saldo.
+    const back = body.return_to === "native" ? `${siteUrl}/pagamento-concluido?pagamento=`
+      : body.return_to === "app" ? `${siteUrl}/app/perfil/saldo?pagamento=` : `${siteUrl}/creditos?premium=`;
 
     // 1. Registro del pago pendiente
     const { data: payment, error: insertError } = await admin
