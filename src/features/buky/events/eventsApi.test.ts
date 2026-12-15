@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { centsFromBrl, eventErrorMessage, eventStatusLabel, fromLocalInput, toLocalInput } from "./eventsApi";
+import { centsFromBrl, computeEventTimes, eventErrorMessage, eventStatusLabel, eventTimesProblem, fromLocalInput, toLocalInput } from "./eventsApi";
 
 vi.mock("@/lib/platform", () => ({ IS_NATIVE: false }));
 vi.mock("@/lib/supabase", () => ({ supabase: {} }));
@@ -55,5 +55,35 @@ describe("eventErrorMessage de inscripcion", () => {
     ["event_closed", "O prazo para cancelar já encerrou."],
   ])("traduz %s", (code, message) => {
     expect(eventErrorMessage(code)).toBe(message);
+  });
+});
+
+describe("computeEventTimes (horário de Brasília)", () => {
+  const now = Date.parse("2026-12-15T03:00:00Z"); // 15/12 00:00 em Brasília
+  it("calcula início, fim e fechamento das inscrições", () => {
+    expect(computeEventTimes({ date: "2026-12-22", time: "10:00", durationMinutes: 120, noticeHoursBefore: 24 }, now)).toEqual({
+      startsAt: "2026-12-22T13:00:00.000Z", endsAt: "2026-12-22T15:00:00.000Z", noticeClosesAt: "2026-12-21T13:00:00.000Z",
+    });
+  });
+  it("recusa datas no passado e campos vazios", () => {
+    expect(computeEventTimes({ date: "2026-12-14", time: "22:50", durationMinutes: 60, noticeHoursBefore: 12 }, now)).toEqual({ error: "event_in_past" });
+    expect(computeEventTimes({ date: "", time: "", durationMinutes: 60, noticeHoursBefore: 12 }, now)).toEqual({ error: "invalid_dates" });
+  });
+  it("exige que as inscrições fiquem abertas pelo menos 2 horas", () => {
+    expect(computeEventTimes({ date: "2026-12-15", time: "02:00", durationMinutes: 60, noticeHoursBefore: 1 }, now)).toEqual({ error: "notice_too_soon" });
+    expect("error" in computeEventTimes({ date: "2026-12-15", time: "03:00", durationMinutes: 60, noticeHoursBefore: 1 }, now)).toBe(false);
+  });
+  it("valida duração e antecedência", () => {
+    expect(computeEventTimes({ date: "2026-12-22", time: "10:00", durationMinutes: 10, noticeHoursBefore: 24 }, now)).toEqual({ error: "invalid_duration" });
+    expect(computeEventTimes({ date: "2026-12-22", time: "10:00", durationMinutes: 60, noticeHoursBefore: 0 }, now)).toEqual({ error: "invalid_lead" });
+  });
+});
+
+describe("eventTimesProblem", () => {
+  const now = Date.parse("2026-12-15T03:00:00Z");
+  it("detecta os rascunhos com datas cruzadas", () => {
+    expect(eventTimesProblem({ starts_at: "2026-12-15T02:54:00Z", notice_closes_at: "2026-12-15T02:54:00Z" }, now)).toBe("event_in_past");
+    expect(eventTimesProblem({ starts_at: "2026-12-22T13:00:00Z", notice_closes_at: "2026-12-22T13:00:00Z" }, now)).toBe("invalid_notice");
+    expect(eventTimesProblem({ starts_at: "2026-12-22T13:00:00Z", notice_closes_at: "2026-12-21T13:00:00Z" }, now)).toBeNull();
   });
 });

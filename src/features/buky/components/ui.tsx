@@ -1,7 +1,8 @@
 import { Link } from "react-router-dom";
 import type { ReactNode } from "react";
-import { UserRound } from "lucide-react";
+import { Bell, UserRound } from "lucide-react";
 import { useBukyProfile } from "../lib/hooks";
+import { useAvisos } from "../lib/avisosApi";
 
 /** Foto del atleta (o sus iniciales) que lleva al perfil, arriba a la derecha. */
 export function ProfileAvatar({ size = 44, to = "/app/perfil" }: { size?: number; to?: string | null }) {
@@ -28,12 +29,42 @@ export function ProfileAvatar({ size = 44, to = "/app/perfil" }: { size?: number
   );
 }
 
-/** Encabezado de pestaña: título grande en Archivo + avatar. */
+/** Campana de avisos de la cabecera, con el número de no leídos. */
+export function HeaderBell() {
+  const { data: notices = [] } = useAvisos();
+  const unread = notices.filter((n) => !n.read).length;
+  return (
+    <Link
+      to="/app/avisos"
+      aria-label={unread ? `Avisos, ${unread} não lidos` : "Avisos"}
+      className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--buky-line)] bg-[#111] lg:hidden"
+    >
+      <Bell size={20} strokeWidth={1.8} />
+      {unread > 0 && (
+        <span className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[var(--buky-neon)] px-1 text-[11px] font-bold text-black">
+          {unread > 99 ? "99+" : unread}
+        </span>
+      )}
+    </Link>
+  );
+}
+
+/** Acciones de la cabecera: campana de avisos y avatar. */
+export function HeaderActions() {
+  return (
+    <div className="flex items-center gap-2.5">
+      <HeaderBell />
+      <ProfileAvatar />
+    </div>
+  );
+}
+
+/** Encabezado de pestaña: título grande en Archivo + campana y avatar. */
 export function ScreenHeader({ title, right }: { title: ReactNode; right?: ReactNode }) {
   return (
     <header className="flex items-center justify-between px-6 pt-[calc(env(safe-area-inset-top,0px)+26px)]">
       <h1 className="font-buky text-[36px]">{title}</h1>
-      {right ?? <ProfileAvatar />}
+      {right ?? <HeaderActions />}
     </header>
   );
 }

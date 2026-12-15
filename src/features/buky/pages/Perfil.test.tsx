@@ -33,10 +33,10 @@ describe("exclusão de conta", () => {
 });
 
 describe("eventos no perfil", () => {
-  it("exibe o link para eventos mesmo sem loja", () => {
+  it("não repete o link de Eventos, que agora está na barra inferior", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={client}><MemoryRouter><Perfil /></MemoryRouter></QueryClientProvider>);
-    expect(screen.getByRole("link", { name: "Eventos →" }).getAttribute("href")).toBe("/app/eventos");
+    expect(screen.queryByRole("link", { name: "Eventos →" })).toBeNull();
   });
 
   it.each([false, true])("mostra Meus eventos somente para organizador (isSuccess=%s)", (isSuccess) => {
