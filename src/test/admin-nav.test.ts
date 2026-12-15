@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildAdminNav, findAdminNavGroup, findAdminNavItem } from "@/components/admin/adminNav";
+import { buildAdminNav, findAdminNavGroup, findAdminNavItem } from "@/components/admin/adminNavConfig";
 
 describe("menu do admin", () => {
   const groups = buildAdminNav(true);

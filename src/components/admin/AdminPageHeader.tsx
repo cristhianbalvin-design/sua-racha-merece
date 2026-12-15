@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useLocation } from "react-router-dom";
-import { buildAdminNav, findAdminNavGroup, findAdminNavItem } from "./adminNav";
+import { buildAdminNav, findAdminNavGroup, findAdminNavItem } from "./adminNavConfig";
 
 type Props = {
   /** Si se omite, se toma del menú según la ruta actual. */

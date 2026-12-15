@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ChevronDown } from "lucide-react";
-import { buildAdminNav, findAdminNavItem } from "./adminNav";
+import { buildAdminNav, findAdminNavItem } from "./adminNavConfig";
 import { useAdminBadges } from "./useAdminBadges";
 
 const STORAGE_KEY = "admin-nav-collapsed";

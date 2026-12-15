@@ -6,7 +6,7 @@ import OneSignal from 'react-onesignal';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import AdminNav from './admin/AdminNav';
-import { findAdminNavItem } from './admin/adminNav';
+import { findAdminNavItem } from './admin/adminNavConfig';
 
 const AdminLayout = () => {
   const location = useLocation();
