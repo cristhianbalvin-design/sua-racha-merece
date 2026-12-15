@@ -5,17 +5,16 @@ import Logo from "@/components/Logo";
 import { ProfileMenu } from "@/components/landing/ProfileMenu";
 import { IS_NATIVE } from "@/lib/platform";
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { Bell, Camera, House, ShoppingBag, Star } from "lucide-react";
+import { CalendarDays, Camera, House, ShoppingBag, Star } from "lucide-react";
 import "../theme.css";
 import { pt } from "../i18n";
 import { isProfileComplete, useBukyProfile } from "../lib/hooks";
-import { useAvisos } from "../lib/avisosApi";
 import { useTraining } from "../training/useTraining";
 
 const TABS = [
   { to: "/app", label: pt.tabs.inicio, icon: House, end: true },
   { to: "/app/bolsa", label: pt.tabs.bolsa, icon: ShoppingBag },
-  { to: "/app/avisos", label: "Notificações", icon: Bell },
+  { to: "/app/eventos", label: "Eventos", icon: CalendarDays },
   { to: "/app/fotos", label: pt.tabs.fotos, icon: Camera },
   { to: "/app/patrocinio", label: pt.tabs.patrocinio, icon: Star },
 ];
@@ -63,8 +62,6 @@ export default function BukyLayout() {
   }, [navigate, location.pathname, location.search]);
   const { data: profile, isLoading } = useBukyProfile();
   const training = useTraining();
-  const { data: notices = [] } = useAvisos();
-  const unread = notices.filter((n) => !n.read).length;
 
   if (
     !isLoading &&
@@ -88,8 +85,6 @@ export default function BukyLayout() {
     return <Navigate to="/app/treino" replace />;
   }
 
-  // La campana va solo en Início y Perfil, donde la cabecera le deja lugar (en las demás pantallas tapaba el saldo).
-  const showBell = false;
   const hideTabs =
     location.pathname.startsWith("/app/completar") ||
     location.pathname.startsWith("/app/rotas/nova") ||
@@ -109,20 +104,6 @@ export default function BukyLayout() {
         <ProfileMenu />
       </header>
       <div className="relative mx-auto min-h-svh w-full max-w-[480px] overflow-x-hidden lg:max-w-[860px]">
-        {showBell && (
-          <Link
-            to="/app/avisos"
-            aria-label={`Avisos, ${unread} não lidos`}
-            className={`absolute lg:hidden ${location.pathname === "/app" ? "right-[84px]" : "right-16"} top-[calc(env(safe-area-inset-top,0px)+28px)] z-20 rounded-full bg-[#111] p-2`}
-          >
-            <Bell size={20} />
-            {unread > 0 && (
-              <span className="absolute -right-1 -top-1 rounded-full bg-[var(--buky-neon)] px-1 text-xs text-black">
-                {unread > 99 ? "99+" : unread}
-              </span>
-            )}
-          </Link>
-        )}
         <Outlet />
         {!hideTabs && <div className="h-[110px]" aria-hidden />}
       </div>

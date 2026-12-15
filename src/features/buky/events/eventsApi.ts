@@ -95,7 +95,7 @@ const errors: Record<string, string> = {
   get insufficient_balance() { return IS_NATIVE ? "Saldo insuficiente. Recarregue seu saldo pelo site 3buk.com para se inscrever." : "Saldo insuficiente. Recarregue seu saldo para se inscrever."; },
   not_joined: "Você não está inscrito neste evento.",
   event_closed: "O prazo para cancelar já encerrou.",
-  not_creator: "Você ainda não foi habilitado como organizador. Fale com a equipe 3buk.", not_found: "Evento não encontrado.", event_locked: "Este evento não pode mais ser editado.", invalid_title: "O título deve ter entre 3 e 120 caracteres.", invalid_dates: "O fim deve ser posterior ao início.", invalid_notice: "O prazo para confirmar deve ser até o início do evento.", invalid_price: "Informe um preço entre R$ 0,00 e R$ 100.000,00.", invalid_people: "Informe pelo menos uma pessoa.", invalid_min: "O mínimo deve estar entre 1 e o total de pessoas solicitadas.", invalid_status: "Estado inválido.", event_in_past: "O evento já começou ou está no passado.", reason_required: "Informe o motivo da rejeição.", forbidden: "Você não tem permissão para realizar esta ação.",
+  not_creator: "Você ainda não foi habilitado como organizador. Fale com a equipe 3buk.", not_found: "Evento não encontrado.", event_locked: "Este evento não pode mais ser editado.", invalid_title: "O título deve ter entre 3 e 120 caracteres.", invalid_dates: "O fim deve ser posterior ao início.", invalid_notice: "As inscrições devem fechar pelo menos 1 hora antes do início.", notice_too_soon: "As inscrições precisam ficar abertas por pelo menos 2 horas a partir de agora.", approve_too_late: "Faltam menos de 1 hora para o fechamento das inscrições. Peça ao organizador uma nova data.", invalid_duration: "Informe uma duração entre 30 minutos e 72 horas.", invalid_lead: "Informe com quantas horas de antecedência as inscrições fecham (1 a 336).", invalid_price: "Informe um preço entre R$ 0,00 e R$ 100.000,00.", invalid_people: "Informe pelo menos uma pessoa.", invalid_min: "O mínimo deve estar entre 1 e o total de pessoas solicitadas.", invalid_status: "Estado inválido.", event_in_past: "A data do evento já passou. Escolha uma data futura.", reason_required: "Informe o motivo da rejeição.", forbidden: "Você não tem permissão para realizar esta ação.",
 };
 export function eventErrorMessage(code: string): string { return errors[code] ?? "Não foi possível concluir a ação. Tente novamente."; }
 export function errorCode(error: unknown): string { return typeof error === "object" && error !== null && "message" in error && typeof error.message === "string" ? error.message : ""; }
@@ -127,4 +127,36 @@ export function fromLocalInput(value: string): string {
     instant += diff;
   }
   throw new RangeError("Data inválida no horário de Brasília");
+}
+
+/** Reglas de fechas (las mismas del servidor, SQL 64). */
+export const NOTICE_MIN_LEAD_HOURS = 2;
+export const NOTICE_MIN_GAP_HOURS = 1;
+const HOUR = 3600000;
+export type EventTimesInput = { date: string; time: string; durationMinutes: number; noticeHoursBefore: number };
+export type EventTimes = { startsAt: string; endsAt: string; noticeClosesAt: string };
+/** Calcula inicio, fin y cierre de inscripciones en horario de Brasília. Devuelve un código de error o las fechas. */
+export function computeEventTimes(input: EventTimesInput, now = Date.now()): EventTimes | { error: string } {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date) || !/^\d{2}:\d{2}$/.test(input.time)) return { error: "invalid_dates" };
+  let startsAt: string;
+  try { startsAt = fromLocalInput(`${input.date}T${input.time}`); } catch { return { error: "invalid_dates" }; }
+  if (!Number.isFinite(input.durationMinutes) || input.durationMinutes < 30 || input.durationMinutes > 72 * 60) return { error: "invalid_duration" };
+  if (!Number.isFinite(input.noticeHoursBefore) || input.noticeHoursBefore < NOTICE_MIN_GAP_HOURS || input.noticeHoursBefore > 336) return { error: "invalid_lead" };
+  const start = Date.parse(startsAt);
+  if (start <= now) return { error: "event_in_past" };
+  const notice = start - Math.round(input.noticeHoursBefore * HOUR);
+  if (notice < now + NOTICE_MIN_LEAD_HOURS * HOUR) return { error: "notice_too_soon" };
+  return { startsAt, endsAt: new Date(start + Math.round(input.durationMinutes) * 60000).toISOString(), noticeClosesAt: new Date(notice).toISOString() };
+}
+/** Problema de fechas de un evento ya guardado (para avisar antes de enviarlo). */
+export function eventTimesProblem(event: Pick<EventFields, "starts_at" | "notice_closes_at">, now = Date.now()): string | null {
+  const start = Date.parse(event.starts_at), notice = Date.parse(event.notice_closes_at);
+  if (start <= now) return "event_in_past";
+  if (notice > start - NOTICE_MIN_GAP_HOURS * HOUR) return "invalid_notice";
+  if (notice < now + NOTICE_MIN_LEAD_HOURS * HOUR) return "notice_too_soon";
+  return null;
+}
+/** Zona horaria del teléfono cuando no es la de Brasília (para mostrar la hora local). */
+export function localZoneIfDifferent(): string | null {
+  try { const zone = Intl.DateTimeFormat().resolvedOptions().timeZone; return zone && zone !== "America/Sao_Paulo" ? zone : null; } catch { return null; }
 }

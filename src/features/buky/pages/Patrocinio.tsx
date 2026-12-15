@@ -7,7 +7,7 @@ import { apiGetAvailableCampaigns } from "@/lib/mockApi";
 import { supabase } from "@/lib/supabase";
 import mascote from "../assets/buky-mascote.webp";
 import { pt } from "../i18n";
-import { ProfileAvatar, Sheet } from "../components/ui";
+import { HeaderActions, Sheet } from "../components/ui";
 import { patrocinio3buk as texto3buk } from "../i18n";
 import { useKitStatus, useSponsorshipStatus } from "../lib/sponsorship3buk";
 
@@ -58,7 +58,7 @@ export default function Patrocinio() {
     <div className="px-6 pt-[calc(env(safe-area-inset-top,0px)+30px)]">
       <div className="flex items-center justify-between">
         <p className="buky-label text-[var(--buky-neon)]">{pt.patrocinio.rotulo}</p>
-        <ProfileAvatar />
+        <HeaderActions />
       </div>
 
       <div className="relative mx-auto mt-1 flex h-[clamp(140px,40vw,170px)] w-[clamp(140px,40vw,170px)] items-end justify-center">

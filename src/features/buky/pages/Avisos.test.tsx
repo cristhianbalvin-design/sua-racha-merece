@@ -13,7 +13,7 @@ vi.mock("../lib/avisosApi", async (original) => ({ ...await original<typeof impo
 describe("navegação dos avisos", () => {
   it.each([
     ["event_creator_approved", "/app/eventos/meus"],
-    ["event_joined", "/app/eventos"],
+    ["event_joined", "/app/eventos?aba=inscricoes"],
     ["buky_raffle_won", "/app/campanhas?aba=resultados"],
   ])("abre o destino de %s após marcar como lido", async (type, destination) => {
     mocks.navigate.mockClear();

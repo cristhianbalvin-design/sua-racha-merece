@@ -133,7 +133,6 @@ export default function Perfil() {
 
       <div className="mt-3"><MyPlanBadge /></div>
       {shop.data && <Link to="/app/loja" className="mt-4 block rounded-xl border border-[var(--buky-line)] p-4">Loja 3buk →</Link>}
-      <Link to="/app/eventos" className="mt-4 block rounded-xl border border-[var(--buky-line)] p-4">Eventos →</Link>
       <div className="mt-5 flex items-center gap-4">
         <ProfileAvatar size={84} to={null} />
         <div className="min-w-0">

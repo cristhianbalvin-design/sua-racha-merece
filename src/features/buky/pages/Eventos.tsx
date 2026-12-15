@@ -1,91 +1,132 @@
 import { useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+import { ChevronRight, Plus, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { apiGetMyWallet, brl } from "@/lib/walletApi";
-import { ErrorBox, fmtDate, ScreenHeader, Spinner } from "../components/ui";
-import { errorCode, eventErrorMessage, eventStatusLabel, useCancelParticipation, useEventsPublished, useJoinEvent, useMyCreatorEvents, useMyCreatorRequest, useMyParticipations, useRequestCreator, type CreatorKind, type ParticipationStatus, type PublishedEvent } from "../events/eventsApi";
+import { ErrorBox, ScreenHeader, Sheet, Spinner } from "../components/ui";
+import { errorCode, eventErrorMessage, useEventsPublished, useMyCreatorEvents, useMyCreatorRequest, useMyParticipations, useRequestCreator, type CreatorKind, type EventParticipation, type ParticipationStatus, type PublishedEvent } from "../events/eventsApi";
+import { Chip, DateBlock, dateParts, Segmented, SpotsBar, type ChipTone } from "../events/eventUi";
 
-const dateTime = (value: string) => fmtDate(value, { dateStyle: "short", timeStyle: "short" });
-const button = "rounded-full border border-[var(--buky-line)] px-4 py-2 text-sm font-semibold disabled:opacity-50";
-const participationLabels: Record<ParticipationStatus, string> = {
-  reserved: "Reservado (aguardando o prazo)", charged: "Confirmado", refunded: "Devolvido", cancelled: "Cancelado",
+type Tab = "proximos" | "inscricoes";
+const participation: Record<ParticipationStatus, { label: string; tone: ChipTone }> = {
+  reserved: { label: "Reservado", tone: "yellow" }, charged: { label: "Confirmado", tone: "soft" }, refunded: { label: "Devolvido", tone: "muted" }, cancelled: { label: "Cancelado", tone: "muted" },
 };
 
 function EventCard({ event }: { event: PublishedEvent }) {
-  const join = useJoinEvent();
-  const cancel = useCancelParticipation();
-  const open = new Date(event.notice_closes_at).getTime() > Date.now();
-  const act = async (action: "join" | "cancel") => {
-    const message = action === "join"
-      ? "O valor será reservado do seu saldo agora. Se o mínimo de pessoas não for atingido até o prazo, ou se você cancelar antes dele, o valor volta integralmente ao seu saldo."
-      : "Cancelar sua inscrição? O valor reservado será devolvido integralmente ao seu saldo.";
-    if (!window.confirm(message)) return;
-    try {
-      await (action === "join" ? join : cancel).mutateAsync(event.id);
-      toast.success(action === "join" ? "Inscrição realizada." : "Inscrição cancelada. O valor reservado será devolvido ao seu saldo.");
-    } catch (error) { toast.error(eventErrorMessage(errorCode(error))); }
-  };
-  return <article className="space-y-2 rounded-[22px] border border-[var(--buky-line)] bg-[#111] p-5">
-    <h2 className="text-lg font-bold">{event.title}</h2>
-    {event.description && <p className="whitespace-pre-wrap text-sm">{event.description}</p>}
-    <p className="text-sm">{dateTime(event.starts_at)} · {event.location || "Local a definir"}</p>
-    <p className="text-sm">{brl(event.price_cents)} por pessoa · {event.spots_left} vagas</p>
-    <p className="text-sm text-[var(--buky-muted)]">Organizado por {event.creator_name} · {event.creator_kind === "photographer" ? "Fotógrafo" : "Líder"}</p>
-    <p className="text-sm text-[var(--buky-muted)]">Prazo para confirmar: {dateTime(event.notice_closes_at)}</p>
-    {event.i_joined ? <div className="space-y-2"><p className="text-sm font-semibold text-[var(--buky-neon)]">Você está inscrito</p><button type="button" className={button} disabled={cancel.isPending} onClick={() => void act("cancel")}>Cancelar inscrição</button></div>
-      : event.spots_left <= 0 ? <p className="text-sm font-semibold">Esgotado</p>
-      : open ? <button type="button" className={button} disabled={join.isPending} onClick={() => void act("join")}>{event.price_cents === 0 ? "Participar gratuitamente" : `Reservar vaga por ${brl(event.price_cents)}`}</button>
-      : <p className="text-sm text-[var(--buky-muted)]">Prazo de inscrição encerrado.</p>}
-  </article>;
+  const d = dateParts(event.starts_at);
+  const open = Date.parse(event.notice_closes_at) > Date.now();
+  const status = event.i_joined ? <Chip tone="neon">Inscrito</Chip> : event.spots_left <= 0 ? <Chip tone="muted">Esgotado</Chip> : !open ? <Chip tone="muted">Encerrado</Chip> : null;
+  return (
+    <Link to={`/app/eventos/${event.id}`} className={`flex gap-3.5 rounded-[22px] border bg-[var(--buky-surface)] p-3.5 ${event.i_joined ? "border-[var(--buky-neon)]" : "border-[var(--buky-line)]"}`}>
+      <DateBlock iso={event.starts_at} active={event.i_joined || (open && event.spots_left > 0)} />
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <div className="flex items-start justify-between gap-2"><strong className="text-base leading-tight">{event.title}</strong>{status}</div>
+        <span className="truncate text-[13px] text-[var(--buky-muted)]">{d.weekday} · {d.time} · {event.location || "Local a definir"}</span>
+        <div className="mt-0.5 flex items-center justify-between">
+          <span className="text-[15px] font-bold">{event.price_cents === 0 ? "Grátis" : brl(event.price_cents)}</span>
+          <span className="text-xs text-[var(--buky-muted)]">{event.spots_left <= 0 ? "Sem vagas" : `${event.spots_left} de ${event.people_requested} vagas`}</span>
+        </div>
+        <SpotsBar total={event.people_requested} left={event.spots_left} />
+      </div>
+    </Link>
+  );
 }
 
-function MyParticipations() {
+function Proximos() {
+  const events = useEventsPublished();
+  if (events.isLoading) return <Spinner label="Carregando eventos" />;
+  if (events.isError) return <ErrorBox message="Não foi possível carregar os eventos." onRetry={() => void events.refetch()} />;
+  if (!events.data?.length) return <p className="py-10 text-center text-sm text-[var(--buky-muted)]">Nenhum evento publicado no momento.</p>;
+  const groups = events.data.reduce<Record<string, PublishedEvent[]>>((acc, e) => { (acc[dateParts(e.starts_at).monthLong] ??= []).push(e); return acc; }, {});
+  return <>{Object.entries(groups).map(([month, list]) => (
+    <section key={month} className="space-y-3">
+      <h2 className="buky-label text-[var(--buky-muted)]">{month}</h2>
+      {list.map((e) => <EventCard key={e.id} event={e} />)}
+    </section>
+  ))}</>;
+}
+
+function InscricaoRow({ item }: { item: EventParticipation }) {
+  const st = participation[item.status];
+  const upcoming = Date.parse(item.starts_at) > Date.now();
+  const detail = item.status === "reserved" ? `Cobrança em ${dateParts(item.notice_closes_at).short} às ${dateParts(item.notice_closes_at).time}`
+    : item.status === "charged" ? `${brl(item.price_cents)} cobrado` : item.status === "refunded" ? "Valor devolvido ao saldo" : "Inscrição cancelada";
+  const body = <>
+    <DateBlock iso={item.starts_at} active={upcoming && (item.status === "reserved" || item.status === "charged")} compact />
+    <div className="min-w-0 flex-1"><strong className="block truncate text-[15px]">{item.title}</strong><span className="mt-1 block text-[13px] text-[var(--buky-muted)]">{detail}</span></div>
+    <Chip tone={st.tone}>{st.label}</Chip>
+  </>;
+  const cls = "flex items-center gap-3.5 rounded-[20px] border border-[var(--buky-line)] bg-[var(--buky-surface)] p-3.5";
+  return item.event_status === "published" ? <Link to={`/app/eventos/${item.id}`} className={cls}>{body}</Link> : <div className={cls}>{body}</div>;
+}
+
+function Inscricoes() {
   const query = useMyParticipations();
-  return <section className="space-y-3"><h2 className="text-lg font-bold">Minhas inscrições</h2>
-    {query.isLoading ? <Spinner label="Carregando inscrições" /> : query.isError ? <ErrorBox message="Não foi possível carregar suas inscrições." onRetry={() => void query.refetch()} /> : !query.data?.length ? <p className="text-sm text-[var(--buky-muted)]">Você ainda não tem inscrições.</p> : query.data.map((item) => <article key={item.id} className="space-y-1 rounded-2xl border border-[var(--buky-line)] p-4">
-      <h3 className="font-bold">{item.title}</h3>
-      <p className="text-sm">{dateTime(item.starts_at)} · {item.location || "Local a definir"} · {brl(item.price_cents)}</p>
-      <p className="text-sm">{participationLabels[item.status]}</p>
-      <p className="text-sm text-[var(--buky-muted)]">Evento: {eventStatusLabel(item.event_status).label}</p>
-    </article>)}
-  </section>;
+  if (query.isLoading) return <Spinner label="Carregando inscrições" />;
+  if (query.isError) return <ErrorBox message="Não foi possível carregar suas inscrições." onRetry={() => void query.refetch()} />;
+  if (!query.data?.length) return <p className="py-10 text-center text-sm text-[var(--buky-muted)]">Você ainda não tem inscrições.</p>;
+  const now = Date.now();
+  const next = query.data.filter((i) => Date.parse(i.starts_at) > now && i.status !== "cancelled" && i.status !== "refunded");
+  const past = query.data.filter((i) => !next.includes(i));
+  return <>
+    {next.length > 0 && <section className="space-y-2.5"><h2 className="buky-label text-[var(--buky-muted)]">Próximas</h2>{next.map((i) => <InscricaoRow key={i.id} item={i} />)}</section>}
+    {past.length > 0 && <section className="space-y-2.5"><h2 className="buky-label text-[var(--buky-muted)]">Anteriores</h2>{past.map((i) => <InscricaoRow key={i.id} item={i} />)}</section>}
+  </>;
 }
 
-function CreatorRequest() {
-  const query = useMyCreatorRequest();
+function CreatorRequestSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const request = useRequestCreator();
-  const [kind, setKind] = useState<CreatorKind>("photographer");
+  const [kind, setKind] = useState<CreatorKind>("leader");
   const [name, setName] = useState("");
   const [message, setMessage] = useState("");
+  const input = "mt-1.5 block w-full rounded-2xl border border-[var(--buky-line)] bg-[var(--buky-surface)] p-3.5 text-sm";
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    try { await request.mutateAsync({ kind, displayName: name.trim(), message: message.trim() || null }); toast.success("Solicitação enviada."); } catch (error) { toast.error(eventErrorMessage(errorCode(error))); }
+    try { await request.mutateAsync({ kind, displayName: name.trim(), message: message.trim() || null }); toast.success("Solicitação enviada. Avisaremos quando for analisada."); onClose(); } catch (error) { toast.error(eventErrorMessage(errorCode(error))); }
   };
-  return <section className="space-y-3 rounded-[22px] border border-[var(--buky-line)] bg-[#111] p-5"><h2 className="text-lg font-bold">Quero organizar eventos</h2>
-    {query.isLoading ? <Spinner label="Carregando solicitação" /> : query.isError ? <ErrorBox message="Não foi possível carregar sua solicitação." onRetry={() => void query.refetch()} /> : query.data?.status === "pending" ? <p className="text-sm">Sua solicitação está em análise.</p> : query.data?.status === "approved" ? <p className="text-sm">Sua solicitação foi aprovada.</p> : <>
-      {query.data?.status === "rejected" && <div className="text-sm"><p>Sua última solicitação não foi aprovada.</p>{query.data.reject_reason && <p>Motivo: {query.data.reject_reason}</p>}</div>}
-      <form onSubmit={(e) => void submit(e)} className="space-y-3">
-        <label className="block text-sm">Tipo<select className="block w-full rounded-2xl border border-[var(--buky-line)] bg-[#111] p-4 text-sm" value={kind} onChange={(e) => setKind(e.target.value as CreatorKind)}><option value="photographer">Fotógrafo</option><option value="leader">Líder</option></select></label>
-        <label className="block text-sm">Nome público<input className="block w-full rounded-2xl border border-[var(--buky-line)] bg-[#111] p-4 text-sm" value={name} onChange={(e) => setName(e.target.value)} minLength={2} maxLength={80} required /></label>
-        <label className="block text-sm">Mensagem opcional<textarea className="block w-full rounded-2xl border border-[var(--buky-line)] bg-[#111] p-4 text-sm" value={message} onChange={(e) => setMessage(e.target.value)} maxLength={500} /></label>
-        <button type="submit" className={button} disabled={request.isPending}>Enviar solicitação</button>
-      </form>
-    </>}
-  </section>;
+  return <Sheet open={open} onClose={onClose} label="Quero organizar eventos">
+    <h2 className="font-buky text-[28px]">Organize eventos</h2>
+    <p className="mt-2 text-sm text-[var(--buky-muted)]">Para treinadores, líderes de grupo e fotógrafos. A equipe 3buk analisa o pedido.</p>
+    <form onSubmit={(e) => void submit(e)} className="mt-4 space-y-3">
+      <Segmented<CreatorKind> label="Tipo" value={kind} onChange={setKind} options={[{ value: "leader", label: "Líder" }, { value: "photographer", label: "Fotógrafo" }]} />
+      <label className="block text-sm font-semibold text-[var(--buky-muted)]">Nome público<input className={input} value={name} onChange={(e) => setName(e.target.value)} minLength={2} maxLength={80} required /></label>
+      <label className="block text-sm font-semibold text-[var(--buky-muted)]">Mensagem (opcional)<textarea className={input} rows={2} value={message} onChange={(e) => setMessage(e.target.value)} maxLength={500} /></label>
+      <button type="submit" className="buky-btn" disabled={request.isPending}>Enviar pedido</button>
+    </form>
+  </Sheet>;
+}
+
+function OrganizerRow() {
+  const creator = useMyCreatorEvents();
+  const request = useMyCreatorRequest();
+  const [open, setOpen] = useState(false);
+  const row = "flex w-full items-center gap-3 rounded-[18px] border border-dashed border-[#3a3a3a] p-3.5 text-left";
+  const icon = <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--buky-surface-2)]"><Plus size={18} className="text-[var(--buky-neon)]" /></span>;
+  if (creator.isLoading) return null;
+  if (creator.isSuccess) return <Link to="/app/eventos/meus" className={row}>{icon}<span className="flex-1 text-sm font-semibold">Organizar um evento</span><ChevronRight size={18} className="text-[var(--buky-muted)]" /></Link>;
+  if (request.isLoading) return null;
+  if (request.data?.status === "pending") return <div className={row}>{icon}<span className="flex-1 text-sm"><b className="block">Pedido para organizar em análise</b><span className="text-[var(--buky-muted)]">Avisaremos quando for aprovado.</span></span></div>;
+  return <>
+    <button type="button" className={row} onClick={() => setOpen(true)}>{icon}<span className="flex-1 text-sm"><b className="block">Quer organizar eventos?</b><span className="text-[var(--buky-muted)]">{request.data?.status === "rejected" ? "Seu último pedido não foi aprovado. Envie outro." : "Treinadores, líderes e fotógrafos."}</span></span><ChevronRight size={18} className="text-[var(--buky-muted)]" /></button>
+    <CreatorRequestSheet open={open} onClose={() => setOpen(false)} />
+  </>;
 }
 
 export default function Eventos() {
-  const events = useEventsPublished();
-  const creator = useMyCreatorEvents();
+  const [params, setParams] = useSearchParams();
+  const tab: Tab = params.get("aba") === "inscricoes" ? "inscricoes" : "proximos";
   const wallet = useQuery({ queryKey: ["wallet"], queryFn: apiGetMyWallet });
   return <div className="pb-8"><ScreenHeader title="Eventos" />
-    <main className="space-y-4 px-6 pt-5">
-      <div className="flex flex-wrap items-center gap-3 text-sm"><span>{wallet.isLoading ? "Carregando saldo..." : wallet.isError ? "Não foi possível carregar seu saldo." : `Seu saldo: ${brl(wallet.data?.balance_cents ?? 0)}`}</span><Link className="font-semibold text-[var(--buky-neon)]" to="/app/perfil/saldo">Recarregar</Link></div>
-      {creator.isSuccess && <Link className="inline-block text-sm font-semibold text-[var(--buky-neon)]" to="/app/eventos/meus">Organizar um evento</Link>}
-      {!creator.isLoading && !creator.isSuccess && <CreatorRequest />}
-      {events.isLoading ? <Spinner label="Carregando eventos" /> : events.isError ? <ErrorBox message="Não foi possível carregar os eventos." onRetry={() => void events.refetch()} /> : !events.data?.length ? <p className="text-sm text-[var(--buky-muted)]">Nenhum evento publicado no momento.</p> : events.data.map((event) => <EventCard key={event.id} event={event} />)}
-      <MyParticipations />
+    <main className="space-y-4 px-5 pt-5">
+      <div className="flex items-center justify-between rounded-2xl border border-[var(--buky-line)] bg-[var(--buky-surface)] px-3.5 py-3">
+        <div className="flex items-center gap-2.5"><Wallet size={20} className="text-[var(--buky-neon)]" /><span className="text-sm text-[var(--buky-muted)]">Saldo</span>
+          <span className="font-bold">{wallet.isLoading ? "…" : wallet.isError ? "—" : brl(wallet.data?.balance_cents ?? 0)}</span></div>
+        <Link className="text-sm font-bold text-[var(--buky-neon)]" to="/app/perfil/saldo">Recarregar</Link>
+      </div>
+      <Segmented<Tab> label="Eventos" value={tab} onChange={(v) => setParams(v === "inscricoes" ? { aba: "inscricoes" } : {}, { replace: true })} options={[{ value: "proximos", label: "Próximos" }, { value: "inscricoes", label: "Minhas inscrições" }]} />
+      {tab === "proximos" ? <Proximos /> : <Inscricoes />}
+      {tab === "proximos" && <OrganizerRow />}
     </main>
   </div>;
 }

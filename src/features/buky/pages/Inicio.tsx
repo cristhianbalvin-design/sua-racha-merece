@@ -24,7 +24,7 @@ import StartSheet from "../components/StartSheet";
 import CouponList from "../components/CouponList";
 import HomeExtras from "../components/HomeExtras";
 import SendToCampaignSheet from "../components/SendToCampaignSheet";
-import { ProfileAvatar, Sheet } from "../components/ui";
+import { HeaderActions, Sheet } from "../components/ui";
 import {
   useBukyProfile,
   useCity,
@@ -192,7 +192,7 @@ export default function Inicio() {
               <span className="buky-label !text-[14px] text-[var(--buky-neon)]">{pt.inicio.bukys}</span>
             </Link>
           </div>
-          <ProfileAvatar />
+          <HeaderActions />
         </div>
 
         {IS_NATIVE ? <div className="absolute inset-x-0 bottom-[118px] px-6">

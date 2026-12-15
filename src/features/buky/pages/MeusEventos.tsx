@@ -1,70 +1,200 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { CalendarDays, ChevronLeft, ChevronRight, Plus, Wallet, X } from "lucide-react";
 import { toast } from "sonner";
 import { brl } from "@/lib/walletApi";
-import { ErrorBox, fmtDate, ScreenHeader, Spinner } from "../components/ui";
-import { centsFromBrl, errorCode, eventErrorMessage, eventStatusLabel, fromLocalInput, toLocalInput, useCreatorEventActions, useMyCreatorEvents, type CreatorEvent, type SaveEventInput } from "../events/eventsApi";
+import { ErrorBox, Sheet, Spinner } from "../components/ui";
+import CityPicker from "../components/CityPicker";
+import type { City } from "../lib/api";
+import { useAllCities } from "../lib/hooks";
+import { centsFromBrl, computeEventTimes, errorCode, eventErrorMessage, eventTimesProblem, localZoneIfDifferent, toLocalInput, useCreatorEventActions, useMyCreatorEvents, type CreatorEvent, type EventStatus, type EventTimes, type SaveEventInput } from "../events/eventsApi";
+import { Chip, DateBlock, dateParts, type ChipTone } from "../events/eventUi";
 import CreatorPayments from "../events/CreatorPayments";
 
-type Form = { title: string; description: string; location: string; city: string; start: string; end: string; notice: string; price: string; people: string; minimum: string };
-const blank: Form = { title: "", description: "", location: "", city: "", start: "", end: "", notice: "", price: "", people: "", minimum: "" };
-const input = "mt-1 w-full rounded-xl border border-[var(--buky-line)] bg-[#111] p-3 text-sm";
-const tones = { muted: "bg-white/10 text-white", green: "bg-green-500/15 text-green-300", yellow: "bg-yellow-500/15 text-yellow-300", red: "bg-red-500/15 text-red-300", blue: "bg-blue-500/15 text-blue-300" };
-const button = "rounded-full border border-[var(--buky-line)] px-4 py-2 text-sm font-semibold disabled:opacity-50";
-function EventForm({ event, onClose }: { event: CreatorEvent | null; onClose: () => void }) {
-  const [form, setForm] = useState<Form>(() => event ? { title: event.title, description: event.description || "", location: event.location || "", city: event.city_code == null ? "" : String(event.city_code), start: toLocalInput(event.starts_at), end: toLocalInput(event.ends_at), notice: toLocalInput(event.notice_closes_at), price: (event.price_cents / 100).toFixed(2).replace(".", ","), people: String(event.people_requested), minimum: String(event.min_participants) } : blank);
-  const { save } = useCreatorEventActions();
-  const change = (key: keyof Form, value: string) => setForm((prev) => ({ ...prev, [key]: value }));
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    const price = centsFromBrl(form.price), people = Number(form.people), minimum = Number(form.minimum);
-    let start = NaN, end = NaN, notice = NaN;
-    try { start = Date.parse(fromLocalInput(form.start)); end = Date.parse(fromLocalInput(form.end)); } catch { /* Datas inválidas. */ }
-    try { notice = Date.parse(fromLocalInput(form.notice)); } catch { /* Prazo inválido. */ }
-    let code = "";
-    if (form.title.trim().length < 3 || form.title.trim().length > 120) code = "invalid_title";
-    else if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) code = "invalid_dates";
-    else if (!Number.isFinite(notice) || notice > start) code = "invalid_notice";
-    else if (price === null || price > 10000000) code = "invalid_price";
-    else if (!/^\d+$/.test(form.people) || !Number.isSafeInteger(people) || people < 1 || people > 2147483647) code = "invalid_people";
-    else if (!/^\d+$/.test(form.minimum) || !Number.isSafeInteger(minimum) || minimum < 1 || minimum > people) code = "invalid_min";
-    if (code) { toast.error(eventErrorMessage(code)); return; }
-    if (form.city && (!/^\d+$/.test(form.city) || Number(form.city) > 2147483647)) { toast.error("Informe um código IBGE numérico válido."); return; }
-    const payload: SaveEventInput = { event: event?.id ?? null, title: form.title.trim(), description: form.description.trim() || null, location: form.location.trim() || null, cityCode: form.city || null, startsAt: fromLocalInput(form.start), endsAt: fromLocalInput(form.end), noticeClosesAt: fromLocalInput(form.notice), priceCents: price as number, peopleRequested: people, minParticipants: minimum };
-    try { await save.mutateAsync(payload); toast.success("Evento salvo como rascunho."); onClose(); } catch (error) { toast.error(eventErrorMessage(errorCode(error))); }
+const DURATIONS = [60, 120, 180];
+const LEADS = [12, 24, 48];
+const statusChip: Record<EventStatus, { label: string; tone: ChipTone }> = {
+  draft: { label: "Rascunho", tone: "muted" }, pending: { label: "Em análise", tone: "blue" }, published: { label: "Publicado", tone: "soft" }, rejected: { label: "Rejeitado", tone: "red" },
+  closed_ok: { label: "Realizado", tone: "soft" }, closed_failed: { label: "Sem mínimo", tone: "muted" }, cancelled: { label: "Cancelado", tone: "muted" },
+};
+type Form = { title: string; description: string; location: string; date: string; time: string; duration: string; customHours: string; lead: string; customLead: string; price: string; people: string; minimum: string };
+const num = (text: string) => Number(text.trim().replace(",", "."));
+const fmtHours = (h: number) => String(Math.round(h * 100) / 100).replace(".", ",");
+
+function initialForm(event: CreatorEvent | null): Form {
+  if (!event) return { title: "", description: "", location: "", date: "", time: "", duration: "120", customHours: "", lead: "24", customLead: "", price: "", people: "", minimum: "1" };
+  const local = toLocalInput(event.starts_at);
+  const minutes = Math.round((Date.parse(event.ends_at) - Date.parse(event.starts_at)) / 60000);
+  const hours = (Date.parse(event.starts_at) - Date.parse(event.notice_closes_at)) / 3600000;
+  return {
+    title: event.title, description: event.description || "", location: event.location || "", date: local.slice(0, 10), time: local.slice(11, 16),
+    duration: DURATIONS.includes(minutes) ? String(minutes) : "custom", customHours: DURATIONS.includes(minutes) ? "" : fmtHours(minutes / 60),
+    lead: LEADS.includes(hours) ? String(hours) : "custom", customLead: LEADS.includes(hours) ? "" : fmtHours(hours),
+    price: (event.price_cents / 100).toFixed(2).replace(".", ","), people: String(event.people_requested), minimum: String(event.min_participants),
   };
-  const field = (label: string, key: keyof Form, type = "text") => <label className="block text-sm">{label}<input className={input} type={type} value={form[key]} onChange={(e) => change(key, e.target.value)} /></label>;
-  return <form onSubmit={(e) => void submit(e)} className="space-y-3 rounded-2xl border border-[var(--buky-line)] p-4">
-    <h2 className="font-bold">{event ? "Editar evento" : "Novo evento"}</h2>
-    {field("Título", "title")}
-    <label className="block text-sm">Descrição<textarea className={input} value={form.description} onChange={(e) => change("description", e.target.value)} /></label>
-    {field("Local", "location")}{field("Cidade · código IBGE opcional", "city")}{field("Início", "start", "datetime-local")}{field("Fim", "end", "datetime-local")}{field("Prazo para confirmar", "notice", "datetime-local")}{field("Preço por pessoa em R$", "price")}{field("Pessoas solicitadas", "people", "number")}{field("Mínimo para aceitar", "minimum", "number")}
-    <p className="text-xs text-[var(--buky-muted)]">Datas e horários de Brasília.</p>
-    <div className="flex gap-2"><button className={button} disabled={save.isPending} type="submit">Salvar</button><button className={button} type="button" onClick={onClose}>Fechar</button></div>
-  </form>;
 }
+
+function Choice({ options, value, onChange, label }: { options: { value: string; label: string }[]; value: string; onChange: (v: string) => void; label: string }) {
+  return <div role="radiogroup" aria-label={label} className="flex gap-2">{options.map((o) => (
+    <button key={o.value} type="button" role="radio" aria-checked={o.value === value} onClick={() => onChange(o.value)}
+      className={`h-11 flex-1 rounded-full border text-sm ${o.value === value ? "border-[var(--buky-neon)] bg-[var(--buky-neon)] font-bold text-black" : "border-[var(--buky-line)] bg-[var(--buky-surface)] font-semibold"}`}>{o.label}</button>
+  ))}</div>;
+}
+const input = "mt-1.5 block h-[52px] w-full rounded-[14px] border border-[var(--buky-line)] bg-[var(--buky-surface)] px-3.5 text-[15px] text-white";
+function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
+  return <label className="block text-[13px] font-semibold text-[var(--buky-muted)]">{label}{children}{hint && <span className="mt-1 block text-xs font-normal text-[var(--buky-faint)]">{hint}</span>}</label>;
+}
+
+function EventForm({ event, onClose }: { event: CreatorEvent | null; onClose: () => void }) {
+  const [form, setForm] = useState<Form>(() => initialForm(event));
+  const [step, setStep] = useState(1);
+  const [city, setCity] = useState<City | null>(null);
+  const cities = useAllCities(!!event?.city_code);
+  const { save, submit } = useCreatorEventActions();
+  useEffect(() => {
+    if (!city && event?.city_code && cities.data) setCity(cities.data.find((c) => String(c.code) === String(event.city_code)) ?? null);
+  }, [cities.data, event?.city_code]); // eslint-disable-line react-hooks/exhaustive-deps
+  const change = (key: keyof Form) => (value: string) => setForm((prev) => ({ ...prev, [key]: value }));
+  const minutes = form.duration === "custom" ? num(form.customHours) * 60 : Number(form.duration);
+  const lead = form.lead === "custom" ? num(form.customLead) : Number(form.lead);
+  const times = useMemo(() => computeEventTimes({ date: form.date, time: form.time, durationMinutes: minutes, noticeHoursBefore: lead }), [form.date, form.time, minutes, lead]);
+  const zone = localZoneIfDifferent();
+  const today = toLocalInput(new Date().toISOString()).slice(0, 10);
+
+  const stepError = (n: number): string | null => {
+    if (n === 1) { const t = form.title.trim(); return t.length < 3 || t.length > 120 ? "invalid_title" : null; }
+    if (n === 2) return "error" in times ? times.error : null;
+    const price = centsFromBrl(form.price || "0"), people = Number(form.people), minimum = Number(form.minimum);
+    if (price === null || price > 10000000) return "invalid_price";
+    if (!/^\d+$/.test(form.people) || people < 1 || people > 100000) return "invalid_people";
+    if (!/^\d+$/.test(form.minimum) || minimum < 1 || minimum > people) return "invalid_min";
+    return null;
+  };
+  const next = () => { const e = stepError(step); if (e) { toast.error(eventErrorMessage(e)); return; } setStep(step + 1); };
+  const finish = async (send: boolean) => {
+    for (const n of [1, 2, 3]) { const e = stepError(n); if (e) { setStep(n); toast.error(eventErrorMessage(e)); return; } }
+    const t = times as EventTimes;
+    const payload: SaveEventInput = { event: event?.id ?? null, title: form.title.trim(), description: form.description.trim() || null, location: form.location.trim() || null, cityCode: city ? String(city.code) : null, startsAt: t.startsAt, endsAt: t.endsAt, noticeClosesAt: t.noticeClosesAt, priceCents: centsFromBrl(form.price || "0") as number, peopleRequested: Number(form.people), minParticipants: Number(form.minimum) };
+    try {
+      const saved = await save.mutateAsync(payload);
+      if (send) { await submit.mutateAsync(saved.id); toast.success("Evento enviado para aprovação."); } else toast.success("Rascunho salvo.");
+      onClose();
+    } catch (error) { toast.error(eventErrorMessage(errorCode(error))); }
+  };
+  const busy = save.isPending || submit.isPending;
+  const s = "error" in times ? null : { start: dateParts(times.startsAt), end: dateParts(times.endsAt), notice: dateParts(times.noticeClosesAt) };
+  const localStart = !("error" in times) && zone ? new Intl.DateTimeFormat("pt-BR", { timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(times.startsAt)) : null;
+
+  return <main className="px-5 pb-10 pt-[calc(env(safe-area-inset-top,0px)+20px)]">
+    <div className="flex items-center justify-between">
+      <button type="button" aria-label="Fechar" onClick={onClose} className="-ml-2.5 flex h-11 w-11 items-center justify-center"><X size={20} /></button>
+      <span className="text-[13px] text-[var(--buky-muted)]">Passo {step} de 3</span>
+    </div>
+    <div aria-hidden="true" className="mt-1.5 grid grid-cols-3 gap-1.5">{[1, 2, 3].map((n) => <div key={n} className={`h-1 rounded-full ${n <= step ? "bg-[var(--buky-neon)]" : "bg-[var(--buky-line)]"}`} />)}</div>
+
+    {step === 1 && <section className="mt-6 space-y-4">
+      <h1 className="font-buky text-[38px]">{event ? "Editar evento" : "Novo evento"}</h1>
+      <Field label="Nome do evento"><input className={input} value={form.title} onChange={(e) => change("title")(e.target.value)} maxLength={120} placeholder="Ex.: Treino coletivo na orla" /></Field>
+      <Field label="Descrição (opcional)"><textarea className={`${input} h-24 py-3`} value={form.description} onChange={(e) => change("description")(e.target.value)} /></Field>
+      <Field label="Local"><input className={input} value={form.location} onChange={(e) => change("location")(e.target.value)} placeholder="Ex.: Praia de Icaraí, posto 5" /></Field>
+      <div className="text-[13px] font-semibold text-[var(--buky-muted)]">Cidade (opcional)<div className="mt-1.5"><CityPicker value={city} onChange={setCity} /></div></div>
+    </section>}
+
+    {step === 2 && <section className="mt-6 space-y-4">
+      <h1 className="font-buky text-[38px]">Quando é?</h1>
+      <Field label="Data"><input className={input} type="date" min={today} value={form.date} onChange={(e) => change("date")(e.target.value)} /></Field>
+      <Field label="Hora de início" hint="Horário de Brasília"><input className={input} type="time" value={form.time} onChange={(e) => change("time")(e.target.value)} /></Field>
+      <div><p className="mb-2 text-[13px] font-semibold text-[var(--buky-muted)]">Duração</p>
+        <Choice label="Duração" value={form.duration} onChange={change("duration")} options={[{ value: "60", label: "1 h" }, { value: "120", label: "2 h" }, { value: "180", label: "3 h" }, { value: "custom", label: "Outra" }]} />
+        {form.duration === "custom" && <Field label="Duração em horas"><input className={input} inputMode="decimal" value={form.customHours} onChange={(e) => change("customHours")(e.target.value)} placeholder="Ex.: 4 ou 1,5" /></Field>}
+      </div>
+      <div><p className="mb-2 text-[13px] font-semibold text-[var(--buky-muted)]">Inscrições fecham</p>
+        <Choice label="Inscrições fecham" value={form.lead} onChange={change("lead")} options={[{ value: "12", label: "12 h antes" }, { value: "24", label: "1 dia antes" }, { value: "48", label: "2 dias" }, { value: "custom", label: "Outro" }]} />
+        {form.lead === "custom" && <Field label="Horas antes do início"><input className={input} inputMode="decimal" value={form.customLead} onChange={(e) => change("customLead")(e.target.value)} placeholder="Ex.: 6" /></Field>}
+      </div>
+      {s ? <div className="rounded-2xl border border-[var(--buky-neon)]/35 bg-[var(--buky-neon)]/[0.08] p-3.5">
+        <p className="buky-label !text-[11px] text-[var(--buky-neon)]">Resumo · horário de Brasília</p>
+        <p className="mt-2 text-sm leading-relaxed">{s.start.weekday} {s.start.short}, das <b>{s.start.time}</b> às <b>{s.end.time}</b>{s.end.short !== s.start.short ? ` (${s.end.short})` : ""}<br />Inscrições até <b>{s.notice.weekday.toLowerCase()} {s.notice.short} às {s.notice.time}</b></p>
+        {localStart && <p className="mt-2 text-xs text-[var(--buky-muted)]">No seu fuso ({zone!.split("/").pop()!.replace(/_/g, " ")}): início às {localStart}</p>}
+      </div> : (form.date && form.time) ? <p className="rounded-xl bg-red-500/10 p-3 text-sm text-red-300">{eventErrorMessage((times as { error: string }).error)}</p> : null}
+    </section>}
+
+    {step === 3 && <section className="mt-6 space-y-4">
+      <h1 className="font-buky text-[38px]">Preço e vagas</h1>
+      <Field label="Preço por pessoa (R$)" hint="Deixe 0,00 para um evento grátis."><input className={input} inputMode="decimal" value={form.price} onChange={(e) => change("price")(e.target.value)} placeholder="0,00" /></Field>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Vagas"><input className={input} inputMode="numeric" value={form.people} onChange={(e) => change("people")(e.target.value)} placeholder="Ex.: 20" /></Field>
+        <Field label="Mínimo para acontecer"><input className={input} inputMode="numeric" value={form.minimum} onChange={(e) => change("minimum")(e.target.value)} /></Field>
+      </div>
+      <p className="text-xs text-[var(--buky-muted)]">Se o mínimo não for atingido até o fechamento das inscrições, o evento é cancelado e todos recebem o valor de volta.</p>
+    </section>}
+
+    <div className="mt-8 flex gap-2.5">
+      {step > 1 && <button type="button" className="buky-btn buky-btn-ghost !w-[110px] !text-[15px] !normal-case !not-italic" onClick={() => setStep(step - 1)}>Voltar</button>}
+      {step < 3 ? <button type="button" className="buky-btn flex-1" onClick={next}>Continuar</button>
+        : <button type="button" className="buky-btn flex-1" disabled={busy} onClick={() => void finish(true)}>Enviar para aprovação</button>}
+    </div>
+    {step === 3 && <button type="button" disabled={busy} onClick={() => void finish(false)} className="mt-2 h-11 w-full text-sm font-semibold text-[var(--buky-muted)]">Salvar como rascunho</button>}
+  </main>;
+}
+
+function EventCard({ event, onEdit, onCancel, onSubmit, busy }: { event: CreatorEvent; onEdit: () => void; onCancel: () => void; onSubmit: () => void; busy: boolean }) {
+  const chip = statusChip[event.status];
+  const d = dateParts(event.starts_at);
+  const editable = event.status === "draft" || event.status === "rejected";
+  const problem = editable ? eventTimesProblem(event) : null;
+  return <article className="rounded-[20px] border border-[var(--buky-line)] bg-[var(--buky-surface)] p-3.5">
+    <div className="flex gap-3.5">
+      <DateBlock iso={event.starts_at} compact active={event.status === "published"} />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-start justify-between gap-2"><strong className="text-[15px] leading-tight">{event.title}</strong><Chip tone={chip.tone}>{chip.label}</Chip></div>
+        <p className="mt-1 text-[13px] text-[var(--buky-muted)]">{d.time} · {event.price_cents === 0 ? "Grátis" : brl(event.price_cents)} · {event.status === "published" || event.status.startsWith("closed") ? `${event.participants} de ${event.people_requested} inscritos` : `${event.people_requested} vagas`}</p>
+      </div>
+    </div>
+    {event.status === "rejected" && <p className="mt-3 rounded-xl bg-red-500/10 p-3 text-[13px] text-red-300">Motivo: {event.reject_reason || "não informado"}</p>}
+    {problem && <p className="mt-3 rounded-xl bg-red-500/10 p-3 text-[13px] text-red-300">{eventErrorMessage(problem)} Edite as datas antes de enviar.</p>}
+    {(editable || event.status === "pending" || event.status === "published") && <div className="mt-3 flex flex-wrap items-center gap-2">
+      {event.status === "draft" && !problem && <button type="button" disabled={busy} onClick={onSubmit} className="h-11 flex-1 rounded-full bg-[var(--buky-neon)] text-sm font-bold text-black disabled:opacity-50">Enviar para aprovação</button>}
+      {editable && <button type="button" onClick={onEdit} className={`h-11 rounded-full text-sm font-bold ${problem || event.status === "rejected" ? "flex-1 bg-[var(--buky-neon)] text-black" : "border border-[var(--buky-line)] px-5"}`}>Editar</button>}
+      <button type="button" disabled={busy} onClick={onCancel} className="h-11 px-3 text-sm font-semibold text-[var(--buky-muted)] disabled:opacity-50">Cancelar evento</button>
+    </div>}
+  </article>;
+}
+
 export default function MeusEventos() {
   const query = useMyCreatorEvents();
   const actions = useCreatorEventActions();
   const [editing, setEditing] = useState<CreatorEvent | null | undefined>(undefined);
+  const [cancelling, setCancelling] = useState<CreatorEvent | null>(null);
   const busy = actions.submit.isPending || actions.cancel.isPending;
-  const act = async (event: CreatorEvent, action: "submit" | "cancel") => {
-    if (action === "cancel" && !window.confirm(event.status === "published" ? "Cancelar este evento? Todos os participantes serão reembolsados." : "Cancelar este evento?")) return;
-    try { await actions[action].mutateAsync(event.id); toast.success(action === "submit" ? "Evento enviado para aprovação." : "Evento cancelado."); } catch (error) { toast.error(eventErrorMessage(errorCode(error))); }
+  const submit = async (event: CreatorEvent) => {
+    try { await actions.submit.mutateAsync(event.id); toast.success("Evento enviado para aprovação."); } catch (error) { toast.error(eventErrorMessage(errorCode(error))); }
   };
-  return <div className="pb-8"><ScreenHeader title="Meus eventos" /><main className="space-y-4 px-6 pt-5">
-    <Link className="text-sm text-[var(--buky-muted)]" to="/app/eventos">Voltar para eventos</Link>
+  const cancel = async () => {
+    if (!cancelling) return;
+    try { await actions.cancel.mutateAsync(cancelling.id); toast.success("Evento cancelado."); setCancelling(null); } catch (error) { toast.error(eventErrorMessage(errorCode(error))); }
+  };
+  if (editing !== undefined) return <EventForm key={editing?.id ?? "new"} event={editing} onClose={() => setEditing(undefined)} />;
+  const active = query.data?.filter((e) => ["draft", "pending", "published", "rejected"].includes(e.status)) ?? [];
+  const past = query.data?.filter((e) => !active.includes(e)) ?? [];
+  return <main className="space-y-4 px-5 pb-8 pt-[calc(env(safe-area-inset-top,0px)+28px)]">
+    <Link to="/app/eventos" className="inline-flex items-center gap-1 text-sm text-[var(--buky-muted)]"><ChevronLeft size={18} />Eventos</Link>
+    <h1 className="font-buky text-[38px]">Meus eventos</h1>
     {query.isLoading ? <Spinner label="Carregando eventos" /> : query.isError ? <ErrorBox message={eventErrorMessage(errorCode(query.error))} onRetry={() => void query.refetch()} /> : <>
-      {editing === undefined ? <button type="button" className={button} onClick={() => setEditing(null)}>Novo evento</button> : <EventForm key={editing?.id ?? "new"} event={editing} onClose={() => setEditing(undefined)} />}
-      {!query.data?.length && <p className="text-sm text-[var(--buky-muted)]">Você ainda não criou eventos.</p>}
-      {query.data?.map((event) => { const status = eventStatusLabel(event.status); return <article key={event.id} className="space-y-2 rounded-2xl border border-[var(--buky-line)] p-4">
-        <h2 className="font-bold">{event.title}</h2><span className={`inline-block rounded-full px-2 py-1 text-xs ${tones[status.tone]}`}>{status.label}</span>
-        <p className="text-sm">{fmtDate(event.starts_at, { dateStyle: "short", timeStyle: "short" })} · {brl(event.price_cents)} por pessoa · {event.participants} participantes</p>
-        {event.status === "published" && <p className="text-sm text-[var(--buky-muted)]">Prazo para confirmar: {fmtDate(event.notice_closes_at, { dateStyle: "short", timeStyle: "short" })}</p>}
-        {event.status === "rejected" && <p className="rounded-xl bg-red-500/15 p-3 text-sm text-red-300">Motivo da rejeição: {event.reject_reason || "Não informado"}</p>}
-        <div className="flex flex-wrap gap-2">{(event.status === "draft" || event.status === "rejected") && <button type="button" className={button} onClick={() => setEditing(event)}>Editar</button>}{event.status === "draft" && <button type="button" className={button} disabled={busy} onClick={() => void act(event, "submit")}>Enviar para aprovação</button>}{["draft", "pending", "rejected", "published"].includes(event.status) && <button type="button" className={button} disabled={busy} onClick={() => void act(event, "cancel")}>Cancelar</button>}</div>
-      </article>; })}
+      <button type="button" className="buky-btn" onClick={() => setEditing(null)}><Plus size={20} strokeWidth={2.4} />Novo evento</button>
+      {!query.data?.length && <div className="flex flex-col items-center gap-2 py-8 text-center text-sm text-[var(--buky-muted)]"><CalendarDays size={28} className="text-[var(--buky-neon)]" />Você ainda não criou eventos. Leva menos de 2 minutos.</div>}
+      {active.length > 0 && <section className="space-y-2.5"><h2 className="buky-label text-[var(--buky-muted)]">Em andamento</h2>{active.map((e) => <EventCard key={e.id} event={e} busy={busy} onEdit={() => setEditing(e)} onSubmit={() => void submit(e)} onCancel={() => setCancelling(e)} />)}</section>}
+      {past.length > 0 && <section className="space-y-2.5"><h2 className="buky-label text-[var(--buky-muted)]">Anteriores</h2>{past.map((e) => <EventCard key={e.id} event={e} busy={busy} onEdit={() => setEditing(e)} onSubmit={() => void submit(e)} onCancel={() => setCancelling(e)} />)}</section>}
     </>}
-    <CreatorPayments />
-  </main></div>;
+    <details className="group rounded-[20px] border border-[var(--buky-line)] bg-[var(--buky-surface)] p-4">
+      <summary className="flex cursor-pointer list-none items-center justify-between text-[15px] font-semibold"><span className="flex items-center gap-2.5"><Wallet size={18} className="text-[var(--buky-neon)]" />Pagamentos e chave Pix</span><ChevronRight size={18} className="text-[var(--buky-muted)] transition group-open:rotate-90" /></summary>
+      <div className="mt-4"><CreatorPayments /></div>
+    </details>
+    <Sheet open={!!cancelling} onClose={() => setCancelling(null)} label="Cancelar evento">
+      <h2 className="font-buky text-[28px]">Cancelar evento?</h2>
+      <p className="mt-3 text-sm text-[var(--buky-muted)]">{cancelling?.status === "published" ? "Todos os inscritos recebem o valor de volta no saldo." : "O evento não será publicado."}</p>
+      <button type="button" className="buky-btn mt-5" disabled={busy} onClick={() => void cancel()}>Cancelar evento</button>
+      <button type="button" className="mt-2 h-11 w-full text-sm font-semibold text-[var(--buky-muted)]" onClick={() => setCancelling(null)}>Voltar</button>
+    </Sheet>
+  </main>;
 }
