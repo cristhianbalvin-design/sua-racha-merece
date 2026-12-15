@@ -67,7 +67,8 @@ describe("computeEventTimes (horário de Brasília)", () => {
   });
   it("recusa datas no passado e campos vazios", () => {
     expect(computeEventTimes({ date: "2026-12-14", time: "22:50", durationMinutes: 60, noticeHoursBefore: 12 }, now)).toEqual({ error: "event_in_past" });
-    expect(computeEventTimes({ date: "", time: "", durationMinutes: 60, noticeHoursBefore: 12 }, now)).toEqual({ error: "invalid_dates" });
+    expect(computeEventTimes({ date: "", time: "", durationMinutes: 60, noticeHoursBefore: 12 }, now)).toEqual({ error: "missing_dates" });
+    expect(computeEventTimes({ date: "22/12/2026", time: "10:00", durationMinutes: 60, noticeHoursBefore: 12 }, now)).toEqual({ error: "invalid_dates" });
   });
   it("exige que as inscrições fiquem abertas pelo menos 2 horas", () => {
     expect(computeEventTimes({ date: "2026-12-15", time: "02:00", durationMinutes: 60, noticeHoursBefore: 1 }, now)).toEqual({ error: "notice_too_soon" });
