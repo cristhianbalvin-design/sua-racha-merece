@@ -41,6 +41,10 @@ on:
         description: "Cargar la edición [TESTE] del Patrocínio 3buk y la invitación de la cuenta de prueba"
         type: boolean
         default: false
+      limpiar_edicion:
+        description: "Borrar la edición [TESTE] del Patrocínio 3buk (con invitaciones y participaciones)"
+        type: boolean
+        default: false
       minimo_historial:
         description: "Fija sponsor3buk_min_history (número entero; vacío = no tocar). Para pruebas temporales"
         type: string
@@ -192,6 +196,15 @@ jobs:
           set -e
           psql "$DB" -q -v ON_ERROR_STOP=1 -f supabase/manual-sql/buky/datos_prueba_edicion.sql >/dev/null
           echo "::notice title=Datos de prueba::edición [TESTE] e invitación cargadas"
+
+      - name: Borrar la edición de prueba del Patrocínio 3buk
+        if: inputs.limpiar_edicion
+        env:
+          DB: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -e
+          psql "$DB" -q -v ON_ERROR_STOP=1 -f supabase/manual-sql/buky/limpiar_edicion_prueba.sql
+          echo "::notice title=Limpieza::edición [TESTE] borrada"
 
       - name: Ajustar el mínimo de historial del Patrocínio 3buk
         if: inputs.minimo_historial != ''
