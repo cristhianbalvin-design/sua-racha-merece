@@ -18,6 +18,7 @@ import { useConfirm } from '@/hooks/useConfirm';
 import AdminPhotoTabs from '@/components/admin/AdminPhotoTabs';
 import PhotoStatusBadge from '@/components/photographer/PhotoStatusBadge';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import AdminPageHeader from '@/components/admin/AdminPageHeader';
 
 const PAGE_SIZE = 24;
 
@@ -150,10 +151,7 @@ const AdminPhotoModerationPage = () => {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">Fotos de Eventos</h1>
-        <p className="text-muted-foreground">Revise as fotos enviadas pelos fotógrafos antes de entrarem na busca facial.</p>
-      </div>
+      <AdminPageHeader />
 
       <AdminPhotoTabs pendingCount={pendingCount} />
 

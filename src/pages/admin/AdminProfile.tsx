@@ -4,6 +4,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { apiUpdateUser, apiUploadAvatar } from '@/lib/mockApi';
 import { Pencil, Save, X, Camera } from 'lucide-react';
 import { toast } from 'sonner';
+import AdminPageHeader from '@/components/admin/AdminPageHeader';
 
 const fadeIn = { initial: { opacity: 0, y: 10 }, animate: { opacity: 1, y: 0 } };
 const spring = { type: "spring" as const, duration: 0.4, bounce: 0 };
@@ -50,7 +51,7 @@ const AdminProfile = () => {
 
   return (
     <div className="max-w-2xl mx-auto">
-      <h1 className="font-bold italic text-2xl text-foreground mb-6">PERFIL DO ADMINISTRADOR</h1>
+      <AdminPageHeader />
       
       <motion.div
         {...fadeIn}

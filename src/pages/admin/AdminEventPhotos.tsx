@@ -6,6 +6,7 @@ import { SHOW_FACE_SEARCH } from '@/config/features';
 import { Navigate } from 'react-router-dom';
 import { apiGetRegionsWithId, apiGetSportsWithId, apiGetUniqueCities, apiGetPhotographers, Photographer } from '@/lib/mockApi';
 import AdminPhotoTabs from '@/components/admin/AdminPhotoTabs';
+import AdminPageHeader from '@/components/admin/AdminPageHeader';
 
 
 interface UploadJob {
@@ -146,12 +147,7 @@ const AdminEventPhotos = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">Fotos de Eventos</h1>
-          <p className="text-muted-foreground">Upload de fotos em lote para reconhecimento facial.</p>
-        </div>
-      </div>
+      <AdminPageHeader />
 
       <AdminPhotoTabs />
 

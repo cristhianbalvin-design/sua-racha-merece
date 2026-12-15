@@ -15,6 +15,7 @@ import {
 import { formatDateTime } from '@/lib/photoStatus';
 import { useConfirm } from '@/hooks/useConfirm';
 import { supabase } from '@/lib/supabase';
+import AdminPageHeader from '@/components/admin/AdminPageHeader';
 
 const fieldClass = 'w-full bg-input text-foreground rounded-lg px-3 py-2.5 input-shadow focus:ring-2 focus:ring-ring outline-none text-sm';
 const isPremiumActive = (u: AthleteSummary) => !!u.premium_until && new Date(u.premium_until).getTime() > Date.now();
@@ -169,13 +170,10 @@ const AdminWalletPage = () => {
   return (
     <div className="space-y-6">
       {confirmDialog}
-      <div>
-        <h1 className="font-bold italic text-2xl text-foreground">SALDO</h1>
-        <p className="text-sm text-muted-foreground mt-1">
+      <AdminPageHeader description={<>
           Saldo em reais dos atletas (Premium inclui R$ 50; recargas de R$ 20, 30 e 50). Devoluções pedidas pelo atleta se registram aqui; se a
           devolução for feita no Mercado Pago, o saldo não usado sai automaticamente.
-        </p>
-      </div>
+        </>} />
 
       <div className="bg-card rounded-2xl card-shadow p-5 space-y-2">
         <p className="text-ui text-xs text-muted-foreground">PREÇO DA FOTO (quando acabam as fotos grátis)</p>

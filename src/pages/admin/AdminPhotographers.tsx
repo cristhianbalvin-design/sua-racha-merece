@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import { apiInvitePhotographer } from '@/lib/photographerApi';
 import { isValidEmail } from '@/lib/photographerInvite';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import AdminPageHeader from '@/components/admin/AdminPageHeader';
 
 /** O select('*') também traz auth_user_id (conta de acesso ao portal). */
 type PhotographerRow = Photographer & { auth_user_id?: string | null };
@@ -180,11 +181,7 @@ const AdminPhotographers = () => {
 
   return (
     <div className="max-w-5xl mx-auto">
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="font-bold italic text-2xl text-foreground">FOTÓGRAFOS</h1>
-          <p className="text-muted-foreground text-sm">Gerencie os fotógrafos disponíveis para as campanhas.</p>
-        </div>
+      <AdminPageHeader actions={<>
         <motion.button
           onClick={() => {
             resetForm();
@@ -196,9 +193,9 @@ const AdminPhotographers = () => {
           className="bg-primary text-primary-foreground text-ui text-xs px-5 py-2.5 rounded-xl btn-shadow flex items-center gap-2"
         >
           <Plus size={16} />
-          NOVO FOTÓGRAFO
+          Novo fotógrafo
         </motion.button>
-      </div>
+      </>} />
 
       <div className="bg-card rounded-2xl card-shadow overflow-hidden">
         <div className="overflow-x-auto">

@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
+import { Navigate, Route, Routes } from "react-router-dom";
 import { toast } from "sonner";
 import { brl } from "@/lib/walletApi";
-import { Badge, btnGhost, btnPrimary, card, dt, Field, inputCls } from "./ui";
+import { Badge, btnGhost, btnPrimary, card, dt, Field, inputCls, SubTabs } from "./ui";
 import { centsFromBrl, errorCode } from "../events/eventsApi";
 import { bpsToPercent, payoutErrorMessage, percentToBps, useAdminPayouts, useAdminPhotoEarnings, useEventSettings, useMarkPayoutPaid, useMarkPhotoEarningsPaid, useSetEventSettings, type AdminPayout, type AdminPhotoEarning, type EventSettings, type PayoutStatus } from "../events/payoutsApi";
 
@@ -95,6 +96,20 @@ function PhotoEarningsSection() {
     {earnings.isLoading ? <p>Carregando ganhos...</p> : earnings.isError ? <p className="text-destructive">{payoutErrorMessage(errorCode(earnings.error))} <button type="button" className="underline" onClick={() => void earnings.refetch()}>Tentar novamente</button></p> : !earnings.data?.length ? <p>Nenhum ganho encontrado.</p> : earnings.data.map((earning) => <PhotoEarningCard key={earning.photographer_id} earning={earning} />)}
   </section>;
 }
+/** Pagamentos de eventos: /admin/buky/pagamentos-eventos (repasses), /fotos (ganhos) e /ajustes. */
 export default function AdminPagos() {
-  return <div className="space-y-5"><SettingsSection /><PayoutsSection /><PhotoEarningsSection /></div>;
+  const pending = useAdminPayouts("pending");
+  return <div>
+    <SubTabs label="Pagamentos de eventos" tabs={[
+      { to: "/admin/buky/pagamentos-eventos", label: "Repasses a organizadores", end: true, count: pending.data?.length },
+      { to: "/admin/buky/pagamentos-eventos/fotos", label: "Ganhos de fotos" },
+      { to: "/admin/buky/pagamentos-eventos/ajustes", label: "Ajustes de eventos" },
+    ]} />
+    <Routes>
+      <Route index element={<PayoutsSection />} />
+      <Route path="fotos" element={<PhotoEarningsSection />} />
+      <Route path="ajustes" element={<SettingsSection />} />
+      <Route path="*" element={<Navigate to="/admin/buky/pagamentos-eventos" replace />} />
+    </Routes>
+  </div>;
 }

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 
 import { Plus, Trash2, Loader2, AlertCircle } from 'lucide-react';
 import { apiGetSports, apiAddSport, apiRemoveSport } from '@/lib/mockApi';
+import AdminPageHeader from '@/components/admin/AdminPageHeader';
 
 
 const AdminSports = () => {
@@ -48,7 +49,7 @@ const AdminSports = () => {
 
   return (
     <div className="max-w-2xl mx-auto">
-      <h1 className="font-bold italic text-2xl text-foreground mb-6">ESPORTES</h1>
+      <AdminPageHeader />
 
       {/* Add new sport */}
       <div className="flex gap-3 mb-2">

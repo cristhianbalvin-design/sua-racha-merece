@@ -1,11 +1,12 @@
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { User as UserIcon, LogOut } from 'lucide-react';
+import { User as UserIcon, LogOut, Menu, X, Bell, BellRing } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import Logo from './Logo';
 import OneSignal from 'react-onesignal';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { SHOW_FACE_SEARCH } from '@/config/features';
+import AdminNav from './admin/AdminNav';
+import { findAdminNavItem } from './admin/adminNav';
 
 const AdminLayout = () => {
   const location = useLocation();
@@ -48,16 +49,16 @@ const AdminLayout = () => {
     const current = nativePermission();
 
     if (current === 'granted') {
-      toast.info("Push ya activo", {
-        description: "Las notificaciones ya están habilitadas en este dispositivo.",
+      toast.info("Push já ativo", {
+        description: "As notificações já estão ativadas neste dispositivo.",
       });
       setPushEnabled(true);
       return;
     }
 
     if (current === 'denied') {
-      toast.error("Permiso bloqueado", {
-        description: "Habilitá las notificaciones desde la configuración del navegador.",
+      toast.error("Permissão bloqueada", {
+        description: "Ative as notificações nas configurações do navegador.",
       });
       return;
     }
@@ -83,96 +84,113 @@ const AdminLayout = () => {
     }
   };
 
-  const links = [
-    { to: '/admin/dashboard', label: 'Dashboard' },
-    { to: '/admin/usuarios', label: 'Usuários' },
-    { to: '/admin/campanhas', label: 'Campanhas' },
-    { to: '/admin/buky', label: 'Buky' },
-    ...(SHOW_FACE_SEARCH ? [{ to: '/admin/fotos', label: 'Fotos Eventos' }] : []),
-    ...(SHOW_FACE_SEARCH ? [{ to: '/admin/fotos/moderacao', label: 'Moderação' }] : []),
-    ...(SHOW_FACE_SEARCH ? [{ to: '/admin/fotografos', label: 'Fotógrafos' }] : []),
-    { to: '/admin/creditos', label: 'Saldo' },
-    { to: '/admin/participacoes', label: 'Participações' },
-    { to: '/admin/qualificacao', label: 'Qualificação' },
-    { to: '/admin/ganhadores', label: 'Ganhadores' },
-    { to: '/admin/popups', label: 'Popups' },
-    { to: '/admin/esportes', label: 'Esportes' },
-    { to: '/admin/regioes', label: 'Regiões' },
-    { to: '/admin/termos', label: 'Termos' },
-  ];
+  const [menuOpen, setMenuOpen] = useState(false);
+  // Cierra el menú móvil al navegar.
+  useEffect(() => setMenuOpen(false), [location.pathname]);
+  const current = findAdminNavItem(location.pathname);
+
+  const pushButton = (
+    <button
+      type="button"
+      onClick={handleEnablePush}
+      disabled={pushEnabled}
+      className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-bold transition-colors ${
+        pushEnabled
+          ? 'cursor-default bg-primary/10 text-primary'
+          : 'bg-primary text-primary-foreground hover:opacity-90'
+      }`}
+    >
+      {pushEnabled ? <BellRing size={16} /> : <Bell size={16} />}
+      {pushEnabled ? 'Notificações ativas' : 'Ativar notificações'}
+    </button>
+  );
+
+  const account = (
+    <div className="space-y-2 border-t border-border p-3">
+      {pushButton}
+      <div className="flex items-center gap-2">
+        <Link to="/admin/perfil" className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-1.5 hover:bg-muted">
+          {user?.avatar ? (
+            <img src={user.avatar} alt={user.name} className="h-8 w-8 flex-shrink-0 rounded-full bg-muted object-cover img-outline" />
+          ) : (
+            <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-muted img-outline">
+              <UserIcon size={16} className="text-muted-foreground" />
+            </span>
+          )}
+          <span className="min-w-0">
+            <span className="block truncate text-sm font-bold text-foreground">{user?.name || 'Administrador'}</span>
+            <span className="block text-[11px] text-muted-foreground">{isAdmin ? 'Administrador' : 'Admin'} · Meu perfil</span>
+          </span>
+        </Link>
+        <button
+          type="button"
+          onClick={handleLogout}
+          title="Sair"
+          aria-label="Sair"
+          className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        >
+          <LogOut size={16} />
+        </button>
+      </div>
+    </div>
+  );
 
   return (
-    <div className="min-h-svh bg-background">
-      <header className="bg-admin-header flex flex-col"
-        style={{ boxShadow: '0 1px 0 hsl(var(--border))' }}>
-        
-        {/* Top Section */}
-        <div className="flex items-center justify-between px-4 md:px-8 py-3 md:py-4">
-          <div className="flex items-center gap-2 md:gap-4">
-            <Link to="/admin/usuarios" className="flex-shrink-0">
-              <Logo size="sm" />
-            </Link>
-            <button
-              onClick={handleEnablePush}
-              disabled={pushEnabled}
-              className={`text-[10px] md:text-xs px-2 py-1.5 rounded-md font-bold whitespace-nowrap shadow-md transition-transform border border-white/20 ${
-                pushEnabled
-                  ? 'bg-green-600 text-white cursor-default opacity-80'
-                  : 'bg-primary text-primary-foreground hover:scale-105 active:scale-95'
-              }`}
-            >
-              {pushEnabled ? '✅ Push Ativo' : '🔔 Ativar Push'}
-            </button>
-          </div>
-          
-          {/* User profile & Logout */}
-          <div className="flex items-center gap-3">
-            <Link to="/admin/perfil" className="hidden md:flex items-center gap-3 hover:opacity-80 transition-opacity">
-              <span className="text-sm font-bold text-foreground">{user?.name || (isAdmin ? 'Administrador' : 'Admin')}</span>
-              {user?.avatar ? (
-                <img
-                  src={user.avatar}
-                  alt={user.name}
-                  className="w-8 h-8 rounded-full object-cover img-outline bg-muted"
-                />
-              ) : (
-                <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center img-outline">
-                  <UserIcon size={16} className="text-muted-foreground" />
-                </div>
-              )}
-            </Link>
-            <button
-              onClick={handleLogout}
-              title="Sair"
-              className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-muted/80 text-muted-foreground hover:text-foreground transition-colors"
-            >
-              <LogOut size={16} />
-            </button>
-          </div>
+    <div className="min-h-svh bg-background lg:flex">
+      {/* Barra lateral (escritorio) */}
+      <aside className="sticky top-0 hidden h-svh w-64 flex-shrink-0 flex-col border-r border-border bg-card lg:flex">
+        <Link to="/admin/dashboard" className="flex items-center gap-2 bg-admin-header px-4 py-4">
+          <Logo size="sm" />
+          <span className="text-xs font-bold text-foreground/80">Painel admin</span>
+        </Link>
+        <div className="flex-1 overflow-y-auto px-2 py-3">
+          <AdminNav />
         </div>
+        {account}
+      </aside>
 
-        {/* Navigation Section */}
-        <div className="border-t border-border/10">
-          <nav className="flex items-center px-2 md:px-6 overflow-x-auto hide-scrollbar" style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
-            <style>{`.hide-scrollbar::-webkit-scrollbar { display: none; }`}</style>
-            {links.map(({ to, label }) => {
-              const active = location.pathname === to || (to === '/admin/buky' && location.pathname.startsWith('/admin/buky/'));
-              return (
-                <Link
-                  key={to}
-                  to={to}
-                  className={`text-[11px] md:text-sm font-bold transition-colors whitespace-nowrap px-3 py-3 border-b-2 ${
-                    active ? 'text-primary border-primary' : 'text-muted-foreground border-transparent hover:text-foreground'
-                  }`}
-                >
-                  {label.toUpperCase()}
-                </Link>
-              );
-            })}
-          </nav>
-        </div>
+      {/* Barra superior (móvil) */}
+      <header className="sticky top-0 z-30 flex items-center gap-3 bg-admin-header px-4 py-3 lg:hidden" style={{ boxShadow: '0 1px 0 hsl(var(--border))' }}>
+        <button
+          type="button"
+          onClick={() => setMenuOpen(true)}
+          aria-label="Abrir menu"
+          aria-expanded={menuOpen}
+          className="flex h-9 w-9 items-center justify-center rounded-lg text-foreground hover:bg-black/20"
+        >
+          <Menu size={20} />
+        </button>
+        <Link to="/admin/dashboard" className="flex-shrink-0">
+          <Logo size="sm" />
+        </Link>
+        <span className="min-w-0 truncate text-sm font-bold text-foreground">{current?.label ?? 'Painel admin'}</span>
       </header>
-      <main className="p-4 md:p-8">
+
+      {/* Menú lateral (móvil) */}
+      {menuOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu do admin">
+          <button type="button" aria-label="Fechar menu" className="absolute inset-0 bg-black/60" onClick={() => setMenuOpen(false)} />
+          <div className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-card shadow-xl">
+            <div className="flex items-center justify-between bg-admin-header px-4 py-3">
+              <Logo size="sm" />
+              <button
+                type="button"
+                onClick={() => setMenuOpen(false)}
+                aria-label="Fechar menu"
+                className="flex h-9 w-9 items-center justify-center rounded-lg text-foreground hover:bg-black/20"
+              >
+                <X size={20} />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto px-2 py-3">
+              <AdminNav />
+            </div>
+            {account}
+          </div>
+        </div>
+      )}
+
+      <main className="min-w-0 flex-1 p-4 md:p-8">
         <Outlet />
       </main>
     </div>

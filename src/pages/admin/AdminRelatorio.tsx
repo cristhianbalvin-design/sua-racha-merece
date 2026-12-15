@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { apiGetUsers, apiGetCampaigns, apiGetParticipations } from '@/lib/mockApi';
 import { Users, Target, Activity, Trophy } from 'lucide-react';
+import AdminPageHeader from '@/components/admin/AdminPageHeader';
 
 const spring = { type: "spring" as const, duration: 0.4, bounce: 0 };
 
@@ -31,7 +32,7 @@ const AdminRelatorio = () => {
 
   return (
     <div className="max-w-5xl mx-auto">
-      <h1 className="font-bold italic text-2xl text-foreground mb-6">RELATÓRIO PRINCIPAL</h1>
+      <AdminPageHeader />
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ ...spring, delay: 0 }} className="bg-card rounded-2xl p-6 card-shadow flex flex-col items-center justify-center text-center">

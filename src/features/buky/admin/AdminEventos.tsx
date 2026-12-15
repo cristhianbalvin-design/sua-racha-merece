@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
+import { Navigate, Route, Routes } from "react-router-dom";
 import { toast } from "sonner";
 import { brl } from "@/lib/walletApi";
-import { Badge, btnDanger, btnGhost, btnPrimary, card, dt, Field, inputCls } from "./ui";
+import { Badge, btnDanger, btnGhost, btnPrimary, card, dt, Field, FilterBar, inputCls, ListState } from "./ui";
 import { useAdminRankingSearch, type AdminUser } from "./rankingApi";
 import { errorCode, eventErrorMessage, eventStatusLabel, useAdminCloseEventNow, useAdminCreatorRequests, useAdminEventActions, useAdminEvents, useEventCreators, useReviewCreatorRequest, useSetEventCreator, type AdminCreatorRequest, type AdminEvent, type CreatorKind, type CreatorRequest, type EventStatus } from "../events/eventsApi";
 
@@ -58,14 +59,18 @@ function CreatorRequestCard({ request }: { request: AdminCreatorRequest }) {
     </div>}
   </article>;
 }
-function CreatorRequests() {
+export function CreatorRequests() {
   const [status, setStatus] = useState<CreatorRequest["status"] | "">("pending");
   const requests = useAdminCreatorRequests(status);
-  return <section className={`${card} space-y-4 p-4`}><div className="flex flex-wrap items-end gap-3"><h2 className="mr-auto text-lg font-bold">Solicitações de organizador</h2><label className="text-xs">Estado<select className={inputCls} value={status} onChange={(e) => setStatus(e.target.value as CreatorRequest["status"] | "")}><option value="pending">Pendentes</option><option value="approved">Aprovadas</option><option value="rejected">Rejeitadas</option><option value="">Todas</option></select></label></div>
-    {requests.isLoading ? <p>Carregando solicitações...</p> : requests.isError ? <p className="text-destructive">Não foi possível carregar as solicitações. <button type="button" className="underline" onClick={() => void requests.refetch()}>Tentar novamente</button></p> : !requests.data?.length ? <p className="text-sm">Nenhuma solicitação.</p> : requests.data.map((request) => <CreatorRequestCard key={request.id} request={request} />)}
-  </section>;
+  return <div className="space-y-4">
+    <FilterBar title={requests.data ? `${requests.data.length} ${requests.data.length === 1 ? "solicitação" : "solicitações"}` : undefined}>
+      <label className="text-xs font-bold text-muted-foreground">Estado<select className={inputCls} value={status} onChange={(e) => setStatus(e.target.value as CreatorRequest["status"] | "")}><option value="pending">Pendentes</option><option value="approved">Aprovadas</option><option value="rejected">Rejeitadas</option><option value="">Todas</option></select></label>
+    </FilterBar>
+    <ListState loading={requests.isLoading} loadingText="Carregando solicitações…" error={requests.isError} errorText="Não foi possível carregar as solicitações." onRetry={() => void requests.refetch()} empty={!requests.data?.length} emptyText={status === "pending" ? "Nenhuma solicitação pendente." : "Nenhuma solicitação."} />
+    {!!requests.data?.length && <div className="grid gap-3 lg:grid-cols-2">{requests.data.map((request) => <CreatorRequestCard key={request.id} request={request} />)}</div>}
+  </div>;
 }
-function Organizers() {
+export function Organizers() {
   const creators = useEventCreators();
   const setCreator = useSetEventCreator();
   const [query, setQuery] = useState("");
@@ -82,9 +87,11 @@ function Organizers() {
   const toggle = async (creator: NonNullable<typeof creators.data>[number]) => {
     try { await setCreator.mutateAsync({ user: creator.user_id, kind: creator.kind, displayName: creator.display_name, pixKey: creator.pix_key, active: !creator.active }); toast.success("Organizador atualizado."); } catch (error) { toast.error(eventErrorMessage(errorCode(error))); }
   };
-  return <section className={`${card} space-y-4 p-4`}><h2 className="text-lg font-bold">Organizadores</h2>
-    {creators.isLoading ? <p>Carregando organizadores...</p> : creators.isError ? <p className="text-destructive">Não foi possível carregar os organizadores. <button type="button" className="underline" onClick={() => void creators.refetch()}>Tentar novamente</button></p> : !creators.data?.length ? <p className="text-sm">Nenhum organizador cadastrado.</p> : creators.data.map((creator) => <div key={creator.user_id} className="flex flex-wrap items-center gap-2 border-t border-border pt-3 text-sm"><span className="mr-auto">{creator.display_name} · {kindLabel(creator.kind)} · {creator.email || "E-mail não informado"}</span><Badge tone={creator.active ? "green" : "muted"}>{creator.active ? "Ativo" : "Inativo"}</Badge><button type="button" className={btnGhost} disabled={setCreator.isPending} onClick={() => void toggle(creator)}>{creator.active ? "Desativar" : "Ativar"}</button></div>)}
-    <form onSubmit={(e) => void save(e)} className="space-y-3 border-t border-border pt-4"><h3 className="font-bold">Habilitar organizador</h3>
+  return <div className="grid items-start gap-5 lg:grid-cols-[1fr_380px]">
+    <section className={`${card} space-y-3 p-4`}><h2 className="text-lg font-bold">Organizadores habilitados{creators.data ? ` (${creators.data.length})` : ""}</h2>
+      {creators.isLoading ? <p className="text-sm text-muted-foreground">Carregando organizadores…</p> : creators.isError ? <p className="text-sm text-destructive">Não foi possível carregar os organizadores. <button type="button" className="underline" onClick={() => void creators.refetch()}>Tentar novamente</button></p> : !creators.data?.length ? <p className="text-sm text-muted-foreground">Nenhum organizador cadastrado.</p> : creators.data.map((creator) => <div key={creator.user_id} className="flex flex-wrap items-center gap-2 border-t border-border pt-3 text-sm"><span className="mr-auto">{creator.display_name} · {kindLabel(creator.kind)} · {creator.email || "E-mail não informado"}</span><Badge tone={creator.active ? "green" : "muted"}>{creator.active ? "Ativo" : "Inativo"}</Badge><button type="button" className={btnGhost} disabled={setCreator.isPending} onClick={() => void toggle(creator)}>{creator.active ? "Desativar" : "Ativar"}</button></div>)}
+    </section>
+    <form onSubmit={(e) => void save(e)} className={`${card} space-y-3 p-4`}><h2 className="text-lg font-bold">Habilitar organizador</h2>
       <p className="text-sm text-muted-foreground">Líder: qualquer profissional ligado ao esporte (treinador, terapeuta etc.) que queira lançar um evento.</p>
       <Field label="Buscar usuário por nome ou e-mail"><input className={inputCls} value={query} onChange={(e) => { setQuery(e.target.value); setSelected(null); }} placeholder="Digite ao menos 2 caracteres" /></Field>
       {search.isFetching && <p className="text-sm">Buscando...</p>}{search.isError && <p className="text-sm text-destructive">Não foi possível buscar usuários.</p>}
@@ -95,14 +102,25 @@ function Organizers() {
       <Field label="Nome público"><input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} /></Field><Field label="Chave Pix opcional"><input className={inputCls} value={pix} onChange={(e) => setPix(e.target.value)} /></Field>
       <button type="submit" className={btnPrimary} disabled={!selected || !name.trim() || setCreator.isPending}>Salvar organizador</button>
     </form>
-  </section>;
+  </div>;
 }
-export default function AdminEventos() {
+export function EventsList() {
   const [status, setStatus] = useState<EventStatus | "">("pending");
   const events = useAdminEvents(status || null);
-  return <div className="space-y-5"><div className="flex flex-wrap items-end gap-3"><h2 className="mr-auto text-xl font-bold">Eventos</h2><label className="text-xs">Estado<select className={inputCls} value={status} onChange={(e) => setStatus(e.target.value as EventStatus | "")}><option value="">Todos</option><option value="pending">Pendentes</option><option value="published">Publicados</option><option value="rejected">Rejeitados</option><option value="draft">Rascunhos</option><option value="closed_ok">Encerrados com sucesso</option><option value="closed_failed">Encerrados sem sucesso</option><option value="cancelled">Cancelados</option></select></label></div>
-    {events.isLoading ? <p>Carregando eventos...</p> : events.isError ? <p className="text-destructive">Não foi possível carregar os eventos. <button type="button" className="underline" onClick={() => void events.refetch()}>Tentar novamente</button></p> : !events.data?.length ? <p className="text-sm">Nenhum evento encontrado.</p> : events.data.map((event) => <EventCard key={event.id} event={event} />)}
-    <CreatorRequests />
-    <Organizers />
+  return <div className="space-y-4">
+    <FilterBar title={events.data ? `${events.data.length} ${events.data.length === 1 ? "evento" : "eventos"}` : undefined}>
+      <label className="text-xs font-bold text-muted-foreground">Estado<select className={inputCls} value={status} onChange={(e) => setStatus(e.target.value as EventStatus | "")}><option value="">Todos</option><option value="pending">Pendentes</option><option value="published">Publicados</option><option value="rejected">Rejeitados</option><option value="draft">Rascunhos</option><option value="closed_ok">Encerrados com sucesso</option><option value="closed_failed">Encerrados sem sucesso</option><option value="cancelled">Cancelados</option></select></label>
+    </FilterBar>
+    <ListState loading={events.isLoading} loadingText="Carregando eventos…" error={events.isError} errorText="Não foi possível carregar os eventos." onRetry={() => void events.refetch()} empty={!events.data?.length} emptyText={status === "pending" ? "Nenhum evento aguardando aprovação." : "Nenhum evento encontrado."} />
+    {!!events.data?.length && <div className="grid gap-3 lg:grid-cols-2">{events.data.map((event) => <EventCard key={event.id} event={event} />)}</div>}
   </div>;
+}
+/** Eventos del admin: /admin/buky/eventos, /solicitacoes y /organizadores (cada uno en el menú lateral). */
+export default function AdminEventos() {
+  return <Routes>
+    <Route index element={<EventsList />} />
+    <Route path="solicitacoes" element={<CreatorRequests />} />
+    <Route path="organizadores" element={<Organizers />} />
+    <Route path="*" element={<Navigate to="/admin/buky/eventos" replace />} />
+  </Routes>;
 }

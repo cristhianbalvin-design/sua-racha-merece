@@ -166,7 +166,6 @@ export default function AdminLoja() {
   return (
     <div className="space-y-4">
       {confirmDialog}
-      <h2 className="text-xl font-bold">Loja</h2>
       <label className="block">Modo de pagamento
         <select className={inputCls} value={paymentMode ?? payments.data?.mode ?? "manual"} onChange={(e) => setPaymentMode(e.target.value)}>
           <option value="manual">Manual (e-mail)</option>

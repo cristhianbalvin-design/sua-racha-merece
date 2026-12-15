@@ -4,6 +4,7 @@ import { apiGetParticipations, apiGetUsers, apiGetCampaigns, apiUpdateParticipat
 import { Participation, User, Campaign } from '@/data/mockData';
 import { X, Trophy, Info, ChevronUp, ChevronDown, RotateCcw, Search } from 'lucide-react';
 import { AdminUserSportProfileSection } from '@/components/admin/AdminUserSportProfileSection';
+import AdminPageHeader from '@/components/admin/AdminPageHeader';
 
 const spring = { type: "spring" as const, duration: 0.4, bounce: 0 };
 
@@ -341,10 +342,7 @@ const AdminQualification = () => {
 
   return (
     <div className="max-w-6xl mx-auto">
-      <h1 className="font-bold italic text-2xl text-foreground mb-2">QUALIFICAÇÃO</h1>
-      <p className="text-xs text-muted-foreground mb-6">
-        TOTAL = (COMPROMISSO + CONTINUIDADE) × ATITUDE ·  Máx 9.5 pontos
-      </p>
+      <AdminPageHeader />
 
       {/* ── Search + Filters ── */}
       <div className="flex flex-wrap gap-3 mb-5 items-end">
@@ -400,7 +398,7 @@ const AdminQualification = () => {
           <option value="Alto">Alto</option>
           <option value="Medio">Medio</option>
           <option value="Bajo">Bajo</option>
-          <option value="none">Sin precalificación</option>
+          <option value="none">Sem pré-qualificação</option>
         </select>
 
         {/* Clear filters */}
