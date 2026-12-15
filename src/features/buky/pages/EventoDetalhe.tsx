@@ -6,12 +6,13 @@ import { toast } from "sonner";
 import { apiGetMyWallet, brl } from "@/lib/walletApi";
 import { IS_NATIVE } from "@/lib/platform";
 import { ErrorBox, Sheet, Spinner } from "../components/ui";
-import { errorCode, eventErrorMessage, useCancelParticipation, useEventsPublished, useJoinEvent } from "../events/eventsApi";
+import { errorCode, eventErrorMessage, useCancelParticipation, useEventsPublished, useJoinEvent, useMyCreatorEvents } from "../events/eventsApi";
 import { dateParts } from "../events/eventUi";
 
 export default function EventoDetalhe() {
   const { id } = useParams();
   const events = useEventsPublished();
+  const mine = useMyCreatorEvents();
   const wallet = useQuery({ queryKey: ["wallet"], queryFn: apiGetMyWallet });
   const join = useJoinEvent();
   const cancel = useCancelParticipation();
@@ -29,6 +30,7 @@ export default function EventoDetalhe() {
   const balance = wallet.data?.balance_cents ?? null;
   const short = balance !== null && balance < event.price_cents;
   const free = event.price_cents === 0;
+  const own = !!mine.data?.some((e) => e.id === event.id);
   const act = async (action: "join" | "cancel") => {
     try {
       await (action === "join" ? join : cancel).mutateAsync(event.id);
@@ -50,7 +52,10 @@ export default function EventoDetalhe() {
     <p className="mt-1 text-[13px] text-[var(--buky-muted)]">Inscrições até {n.short} às {n.time} · horário de Brasília</p>
 
     <div className="mt-6">
-      {event.i_joined ? <>
+      {own ? <>
+        <p className="mb-3 text-center text-sm text-[var(--buky-muted)]">Este é o seu evento.</p>
+        <Link to="/app/eventos/meus" className="buky-btn buky-btn-ghost">Ver em Meus eventos</Link>
+      </> : event.i_joined ? <>
         <p className="mb-3 text-center text-sm font-semibold text-[var(--buky-neon)]">Você está inscrito</p>
         {open && <button type="button" className="buky-btn buky-btn-ghost" onClick={() => setSheet("cancel")}>Cancelar inscrição</button>}
       </> : event.spots_left <= 0 ? <p className="text-center text-sm font-semibold">Esgotado</p>
