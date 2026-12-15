@@ -4,7 +4,6 @@ import { Link, useParams } from "react-router-dom";
 import { ChevronLeft, Clock, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { apiGetMyWallet, brl } from "@/lib/walletApi";
-import { IS_NATIVE } from "@/lib/platform";
 import { ErrorBox, Sheet, Spinner } from "../components/ui";
 import { errorCode, eventErrorMessage, useCancelParticipation, useEventsPublished, useJoinEvent, useMyCreatorEvents } from "../events/eventsApi";
 import { dateParts } from "../events/eventUi";
@@ -73,7 +72,7 @@ export default function EventoDetalhe() {
         <li className="flex gap-2.5"><RotateCcw size={18} className="mt-0.5 shrink-0 text-[var(--buky-neon)]" /><span>Se não atingir, ou se você cancelar antes, o valor volta inteiro ao saldo.</span></li>
       </ul>}
       {short ? <>
-        <p className="mt-4 rounded-xl bg-red-500/10 p-3 text-sm text-red-300">Saldo insuficiente para esta vaga.{IS_NATIVE ? " Recarregue pelo site 3buk.com." : ""}</p>
+        <p className="mt-4 rounded-xl bg-red-500/10 p-3 text-sm text-red-300">Saldo insuficiente para esta vaga.</p>
         <Link to="/app/perfil/saldo" className="buky-btn mt-4">Recarregar saldo</Link>
       </> : <button type="button" className="buky-btn mt-5" disabled={join.isPending} onClick={() => void act("join")}>{free ? "Confirmar" : `Confirmar · ${brl(event.price_cents)}`}</button>}
       <button type="button" className="mt-2 h-11 w-full text-sm font-semibold text-[var(--buky-muted)]" onClick={() => setSheet(null)}>Agora não</button>

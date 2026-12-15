@@ -13,7 +13,8 @@ import { IS_NATIVE } from '../lib/platform';
 export const PAID_FEATURES_ENABLED = false;
 export const EVENT_WALLET_TOPUPS_ENABLED = true;
 export const PAYMENTS_ENABLED = PAID_FEATURES_ENABLED && !IS_NATIVE;
-export const TOPUPS_ENABLED = (PAYMENTS_ENABLED || EVENT_WALLET_TOPUPS_ENABLED) && !IS_NATIVE;
+/** Recarga de saldo para eventos (servicio presencial): también en la app nativa, directo a Mercado Pago. */
+export const TOPUPS_ENABLED = PAYMENTS_ENABLED || EVENT_WALLET_TOPUPS_ENABLED;
 export const PAYMENT_MANAGEMENT_MESSAGE = 'Os recursos pagos estão indisponíveis durante o lançamento gratuito.';
 
 export const SHOW_BUKY_APP = IS_NATIVE || import.meta.env.VITE_SHOW_BUKY_APP === 'true';

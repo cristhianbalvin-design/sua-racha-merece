@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { IS_NATIVE } from "@/lib/platform";
 import { supabase } from "@/lib/supabase";
 
 export type EventStatus = "draft" | "pending" | "published" | "rejected" | "closed_ok" | "closed_failed" | "cancelled";
@@ -92,7 +91,7 @@ const errors: Record<string, string> = {
   event_full: "Não há mais vagas.",
   already_joined: "Você já está inscrito.",
   own_event: "Você não pode se inscrever no seu próprio evento.",
-  get insufficient_balance() { return IS_NATIVE ? "Saldo insuficiente. Recarregue seu saldo pelo site 3buk.com para se inscrever." : "Saldo insuficiente. Recarregue seu saldo para se inscrever."; },
+  insufficient_balance: "Saldo insuficiente. Recarregue seu saldo para se inscrever.",
   not_joined: "Você não está inscrito neste evento.",
   event_closed: "O prazo para cancelar já encerrou.",
   not_creator: "Você ainda não foi habilitado como organizador. Fale com a equipe 3buk.", not_found: "Evento não encontrado.", event_locked: "Este evento não pode mais ser editado.", invalid_title: "O título deve ter entre 3 e 120 caracteres.", invalid_dates: "O fim deve ser posterior ao início.", invalid_notice: "As inscrições devem fechar pelo menos 1 hora antes do início.", missing_dates: "Escolha a data e a hora de início.", notice_too_soon: "As inscrições precisam ficar abertas por pelo menos 2 horas a partir de agora.", approve_too_late: "Faltam menos de 1 hora para o fechamento das inscrições. Peça ao organizador uma nova data.", invalid_duration: "Informe uma duração entre 30 minutos e 72 horas.", invalid_lead: "Informe com quantas horas de antecedência as inscrições fecham (1 a 336).", invalid_price: "Informe um preço entre R$ 0,00 e R$ 100.000,00.", invalid_people: "Informe pelo menos uma pessoa.", invalid_min: "O mínimo deve estar entre 1 e o total de pessoas solicitadas.", invalid_status: "Estado inválido.", event_in_past: "A data do evento já passou. Escolha uma data futura.", reason_required: "Informe o motivo da rejeição.", forbidden: "Você não tem permissão para realizar esta ação.",

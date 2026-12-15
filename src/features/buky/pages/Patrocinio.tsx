@@ -12,7 +12,7 @@ import { patrocinio3buk as texto3buk } from "../i18n";
 import { useKitStatus, useSponsorshipStatus } from "../lib/sponsorship3buk";
 
 /**
- * Kit 3buk y patrocinio Premium por invitación.
+ * Kit 3buk abierto con 100 Bukys encontrados; Patrocínio 3buk por invitación.
  * Si llega desde Fotos con una foto, la pasa a la campaña elegida.
  */
 export default function Patrocinio() {
@@ -75,9 +75,9 @@ export default function Patrocinio() {
       <div className="mt-6 grid grid-cols-2 gap-3">
         <div className="flex min-h-[170px] flex-col rounded-[22px] border border-[var(--buky-neon)] p-4">
           <p className="buky-label text-[11px] text-[var(--buky-neon)]">{pt.patrocinio.gratis}</p>
-          <p className="mt-3 text-[15px] leading-snug">Kit mensal por convite. Envie uma foto e sua história.</p>
+          <p className="mt-3 text-[15px] leading-snug">Kit mensal para quem tem 100 Bukys encontrados. Envie uma foto e sua história.</p>
           <div className="mt-auto">
-            <p className="text-xs text-[var(--buky-faint)]">Por convite</p>
+            <p className="text-xs text-[var(--buky-faint)]">Com 100 Bukys</p>
             <p className="font-buky mt-1 text-[28px] text-[var(--buky-neon)]">{pt.patrocinio.kit}</p>
           </div>
         </div>
@@ -98,7 +98,7 @@ export default function Patrocinio() {
         </div>
       </div>
 
-      {kit.isLoading ? <p className="mt-6">Carregando convite...</p> : kit.isError || !kit.data ? <p className="mt-6">Não foi possível verificar o convite. <button type="button" className="text-[var(--buky-neon)]" onClick={() => void kit.refetch()}>Tentar novamente</button></p> : falta > 0 ? (
+      {kit.isLoading ? <p className="mt-6">Carregando...</p> : kit.isError || !kit.data ? <p className="mt-6">Não foi possível verificar sua participação. <button type="button" className="text-[var(--buky-neon)]" onClick={() => void kit.refetch()}>Tentar novamente</button></p> : falta > 0 ? (
         <div className="mt-6 rounded-[20px] border border-[var(--buky-line)] bg-[#111] p-4">
           <p className="flex items-center gap-2 text-[15px] font-semibold">
             <Lock size={15} className="text-[var(--buky-muted)]" /> {pt.patrocinio.bloqueado(kit.data.minimum)}
@@ -106,13 +106,13 @@ export default function Patrocinio() {
           <div className="mt-3 h-2 overflow-hidden rounded-full bg-[#1c1c1c]" role="progressbar" aria-valuemin={0} aria-valuemax={kit.data.minimum} aria-valuenow={Math.min(kit.data.found_total, kit.data.minimum)}>
             <div className="h-full rounded-full bg-[var(--buky-neon)]" style={{ width: `${Math.min(100, (kit.data.found_total / kit.data.minimum) * 100)}%` }} />
           </div>
-          <p className="mt-2 text-[13px] leading-snug text-[var(--buky-muted)]">Faltam {falta} Bukys encontrados. Bukys recebidos de presente não contam. A participação também depende de convite.</p>
+          <p className="mt-2 text-[13px] leading-snug text-[var(--buky-muted)]">Faltam {falta} Bukys encontrados. Bukys recebidos de presente não contam.</p>
         </div>
       ) : !kit.data.invited ? (
         <p className="mt-6 text-sm text-[var(--buky-muted)]">Você já atingiu 100 Bukys encontrados. Aguarde o convite para o Kit deste mês.</p>
       ) : (
         <button type="button" className="buky-btn mt-6" onClick={participar}>
-          {kit.data.participation_id ? "Continuar participação do Kit" : "Você foi convidado para o Kit — participar"} <ArrowUpRight size={18} />
+          {kit.data.participation_id ? "Continuar participação do Kit" : "Participar do Kit 3buk"} <ArrowUpRight size={18} />
         </button>
       )}
 
