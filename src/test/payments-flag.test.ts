@@ -12,4 +12,10 @@ describe("PAYMENTS_ENABLED", () => {
     const { PAYMENTS_ENABLED } = await import("@/config/features");
     expect(PAYMENTS_ENABLED).toBe(expected);
   });
+
+  it("la venta de fotos está activa sin encender Premium ni la tienda", async () => {
+    vi.resetModules();
+    const { PAYMENTS_ENABLED, PHOTO_SALES_ENABLED } = await import("@/config/features");
+    expect([PHOTO_SALES_ENABLED, PAYMENTS_ENABLED]).toEqual([true, false]);
+  });
 });

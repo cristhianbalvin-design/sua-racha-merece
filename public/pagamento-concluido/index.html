@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="pt-BR">
+<!--
+  Retorno de Mercado Pago para pagos iniciados desde la app nativa.
+  Página estática a propósito: no depende de React ni del service worker, así que abre aunque el
+  navegador tenga guardada una versión vieja de la web.
+  ?pagamento=success|pending|failure · ?tipo=fotos (compra de fotos; sin él, recarga de saldo)
+-->
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#000000">
+  <title>3buk · Pagamento</title>
+  <link rel="icon" href="/brand/icon-3buk-32.png">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #000; color: #fff; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+    main { min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; text-align: center; }
+    .marca { margin: 0; color: #39ff14; font-size: 14px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+    h1 { margin: 12px 0 0; font-size: 30px; line-height: 1.1; font-weight: 900; font-style: italic; text-transform: uppercase; }
+    .texto { margin: 12px 0 0; max-width: 24rem; color: #b3b3b3; font-size: 16px; line-height: 1.45; }
+    .botao { display: flex; align-items: center; justify-content: center; width: 100%; max-width: 24rem; min-height: 56px; margin-top: 32px; border-radius: 999px; background: #39ff14; color: #000; font-size: 18px; font-weight: 900; font-style: italic; text-transform: uppercase; text-decoration: none; }
+    .site { display: inline-block; margin-top: 12px; padding: 12px; color: #b3b3b3; font-size: 14px; }
+    a:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+  </style>
+</head>
+<body>
+  <main>
+    <p class="marca">3buk</p>
+    <h1 id="titulo">Pagamento</h1>
+    <p id="texto" class="texto">Volte ao app 3buk para ver o resultado do seu pagamento.</p>
+    <a id="voltar" class="botao" href="tresbuk://app/perfil/saldo">Voltar ao app 3buk</a>
+    <a id="site" class="site" href="/app/perfil/saldo">Estou no computador: abrir no site</a>
+  </main>
+  <script>
+    (function () {
+      var query = window.location.search;
+      var read = function (name) {
+        var m = new RegExp("[?&]" + name + "=([^&#]*)").exec(query);
+        return m ? m[1] : "";
+      };
+      var status = read("pagamento");
+      var photos = read("tipo") === "fotos";
+      var texts = {
+        success: ["Pagamento recebido", photos ? "Suas fotos são liberadas em instantes. Volte ao app 3buk para baixar." : "Seu saldo é atualizado em instantes. Volte ao app 3buk para ver."],
+        pending: ["Pagamento em análise", photos ? "Assim que o Mercado Pago confirmar, suas fotos aparecem no app 3buk." : "Assim que o Mercado Pago confirmar, o saldo aparece no app 3buk."],
+        failure: ["Pagamento não concluído", "Nada foi cobrado. Volte ao app 3buk e tente de novo."]
+      };
+      var known = Object.prototype.hasOwnProperty.call(texts, status);
+      var path = (photos ? "/fotos/minhas" : "/perfil/saldo") + (known ? "?pagamento=" + status : "");
+      var app = document.getElementById("voltar");
+      app.href = "tresbuk://app" + path;
+      document.getElementById("site").href = "/app" + path;
+      if (!known) return;
+      document.getElementById("titulo").textContent = texts[status][0];
+      document.getElementById("texto").textContent = texts[status][1];
+      window.setTimeout(function () { window.location.href = app.href; }, 600);
+    })();
+  </script>
+</body>
+</html>

@@ -654,6 +654,14 @@ export interface PartnerCouponLookup {
   prize?: { title: string; benefit: string; kind: PartnerCouponKind }; athlete_short_name?: string;
   expires_at?: string; redeemed_at?: string | null;
 }
+/** Parceiro visible para el atleta. Sin ciudad = digital (todo Brasil); con ciudad = físico, misma regla que sus cupones. */
+export interface Partner { id: string; name: string; logo_url: string | null; city_code: number | null }
+export async function getPartners(cityCode: number | null): Promise<Partner[]> {
+  const query = supabase.from("buky_sponsors").select("id, name, logo_url, city_code").eq("active", true);
+  const { data, error } = await (cityCode == null ? query.is("city_code", null) : query.or(`city_code.is.null,city_code.eq.${cityCode}`)).order("name");
+  if (error) throw error;
+  return (data ?? []) as Partner[];
+}
 export async function getPartnerCouponCatalog(kind: PartnerCouponKind | null): Promise<PartnerCoupon[]> {
   const { data, error } = await supabase.rpc("buky_coupon_catalog", { p_kind: kind });
   if (error) throw error;

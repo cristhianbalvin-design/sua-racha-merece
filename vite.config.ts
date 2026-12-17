@@ -50,9 +50,11 @@ export default defineConfig(({ mode }) => {
         ],
       },
       workbox: {
-        importScripts: ["https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js"],
+        importScripts: ["https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js", "/sw-paginas-novas.js"],
+        // Estas páginas se piden siempre a la red: deben abrir aunque la web guardada sea vieja.
+        navigateFallbackDenylist: [/^\/pagamento-concluido/, /^\/comprar-fotos/, /^\/\.well-known\//],
         globPatterns: ["**/*.{js,css,html,ico,png,svg,webp,woff2}"],
-        globIgnores: ["**/OneSignalSDKWorker.js"],
+        globIgnores: ["**/OneSignalSDKWorker.js", "sw-paginas-novas.js", "pagamento-concluido/**"],
         cleanupOutdatedCaches: true,
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
       },
