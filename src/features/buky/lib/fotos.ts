@@ -38,7 +38,10 @@ export interface FotoEvent {
 
 export interface FotoMatch {
   id: string;
-  image_url: string;
+  /** Vista previa con marca de agua, o el original si la foto ya es del atleta (SQL 70). Puede faltar mientras se genera. */
+  image_url: string | null;
+  preview_url?: string | null;
+  owned?: boolean;
   similarity: number;
   event_label?: string;
   photographer_name?: string | null;
@@ -211,7 +214,7 @@ export function saveErrorMessage(e: unknown): string {
  * Registra la descarga y guarda la foto. Usa la cortesía si queda; si no, devuelve `purchase`.
  * Devuelve ok solo cuando la foto ya se guardó; si el guardado falla, lanza SavePhotoError.
  */
-export async function downloadPhoto(m: Pick<FotoMatch, "id" | "image_url">, confirm = false): Promise<DownloadResult> {
+export async function downloadPhoto(m: Pick<FotoMatch, "id" | "image_url" | "preview_url">, confirm = false): Promise<DownloadResult> {
   const perm = await apiRegisterDownload(m.id, confirm);
   if (!perm.allowed) {
     if (perm.reason === "purchase_required" || perm.reason === "insufficient_balance") {
@@ -227,7 +230,10 @@ export async function downloadPhoto(m: Pick<FotoMatch, "id" | "image_url">, conf
     if (perm.reason === "cpf_required") return { ok: false, cpfRequired: true };
     return { ok: false, message: blockedMessage(perm) ?? "Não foi possível liberar o download." };
   }
-  await savePhoto(m.image_url, m.id);
+  // La URL original llega con el permiso de descarga; la de la búsqueda es solo la vista previa.
+  const url = perm.imageUrl ?? (m.preview_url ? null : m.image_url);
+  if (!url) return { ok: false, message: "Não foi possível obter a foto original. Tente novamente." };
+  await savePhoto(url, m.id);
   return { ok: true };
 }
 

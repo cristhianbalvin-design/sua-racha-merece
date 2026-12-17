@@ -28,7 +28,7 @@ export class PhotoPurchaseError extends Error {
 
 export const purchaseErrorMessage = (e: unknown) => (e instanceof PhotoPurchaseError ? e : new PhotoPurchaseError("generic")).message;
 
-type Quote = { ok?: boolean; reason?: string; token?: string; amount_cents?: number; price_cents?: number; photos?: { id: string; image_url: string }[] };
+type Quote = { ok?: boolean; reason?: string; token?: string; amount_cents?: number; price_cents?: number; photos?: { id: string; image_url: string | null }[] };
 
 function checked(data: unknown): Quote {
   const q = (data ?? {}) as Quote;
@@ -62,7 +62,7 @@ export async function apiCreatePhotoLink(photoIds: string[]): Promise<string> {
   return `${WEB_URL}/comprar-fotos#t=${token}`;
 }
 
-export interface PhotoLink { photos: { id: string; imageUrl: string }[]; priceCents: number; amountCents: number }
+export interface PhotoLink { photos: { id: string; imageUrl: string | null }[]; priceCents: number; amountCents: number }
 
 export async function apiViewPhotoLink(token: string): Promise<PhotoLink> {
   const { data, error } = await supabase.rpc("photo_link_view", { p_token: token });

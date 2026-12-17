@@ -295,6 +295,7 @@ export default function Fotos() {
               <p className="text-sm font-semibold text-[var(--buky-neon)]">{pt.fotos.encontradas(matches.length)}</p>
             )}
           </div>
+          {matches.some((m) => !isOwned(m.id)) && <p className="px-6 pb-3 text-[13px] text-[var(--buky-muted)]">{pt.fotos.amostraAviso}</p>}
           {selecting && <p className="px-6 pb-3 text-[13px] text-[var(--buky-muted)]">{pt.fotos.toqueParaEscolher}</p>}
           <div className="grid grid-cols-3 gap-[2px]">
             {pageSlice(matches, shown).map((m, i) => {
@@ -309,7 +310,7 @@ export default function Fotos() {
                   onClick={() => (selecting && !mine ? alternar(m.id) : setOpen(m))}
                   className="relative aspect-[3/4] overflow-hidden bg-[#1a1a1a]"
                 >
-                  <img src={m.image_url} alt="" loading="lazy" className={`h-full w-full object-cover ${selecting && mine ? "opacity-40" : ""}`} />
+                  {m.image_url ? <img src={m.image_url} alt="" loading="lazy" className={`h-full w-full object-cover ${selecting && mine ? "opacity-40" : ""}`} /> : <span className="flex h-full w-full items-center justify-center bg-[var(--buky-surface-2)] p-2 text-center text-[11px] text-[var(--buky-muted)]">{pt.fotos.previaPreparando}</span>}
                   {!mine && <span className="font-buky pointer-events-none absolute inset-0 flex items-center justify-center text-[15px] text-white/50">3BUK</span>}
                   {mine && <span className="absolute left-1.5 top-1.5 rounded-full bg-black/75 px-2 py-0.5 text-[11px] font-semibold text-[var(--buky-neon)]">{pt.fotos.sua}</span>}
                   {selecting && !mine && (
@@ -343,7 +344,7 @@ export default function Fotos() {
             </button>
           </div>
           <div className="relative mx-auto flex min-h-0 w-full max-w-[480px] flex-1 items-center justify-center px-4">
-            <img src={open.image_url} alt="" className="max-h-full max-w-full object-contain" />
+            {open.image_url ? <img src={open.image_url} alt="" className="max-h-full max-w-full object-contain" /> : <p className="text-sm text-[var(--buky-muted)]">{pt.fotos.previaPreparando}</p>}
             <span className="font-buky pointer-events-none absolute inset-0 flex items-center justify-center text-[40px] text-white/35">3BUK</span>
           </div>
           <div className="mx-auto w-full max-w-[480px] space-y-3 px-6 pb-[calc(env(safe-area-inset-bottom,0px)+24px)] pt-4">

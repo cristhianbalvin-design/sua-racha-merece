@@ -1,5 +1,8 @@
 import os
 from fastapi import FastAPI, UploadFile, File, HTTPException, Header, Depends
+from fastapi.responses import Response
+from PIL import UnidentifiedImageError
+from watermark import make_preview
 import numpy as np
 import cv2
 from insightface.app import FaceAnalysis
@@ -48,6 +51,19 @@ async def embed_face(file: UploadFile = File(...)):
     contents = await file.read()
     embedding = get_face_embedding(contents)
     return {"embedding": embedding}
+
+@app.post("/preview", dependencies=[Depends(verify_service_secret)])
+async def preview(file: UploadFile = File(...)):
+    """
+    Devuelve una copia reducida (1080 px) con la marca «3buk · AMOSTRA».
+    Es lo único que ve el atleta antes de comprar la foto.
+    """
+    contents = await file.read()
+    try:
+        data = make_preview(contents)
+    except (UnidentifiedImageError, OSError):
+        raise HTTPException(status_code=400, detail="Invalid image file")
+    return Response(content=data, media_type="image/jpeg")
 
 @app.post("/compare", dependencies=[Depends(verify_service_secret)])
 async def compare_face(file: UploadFile = File(...)):

@@ -77,6 +77,8 @@ export interface DownloadPermission {
   charged?: 'none' | 'free' | 'wallet';
   priceCents?: number;
   status?: DownloadStatus;
+  /** SQL 70: URL original de la foto, solo cuando la descarga se permite. */
+  imageUrl?: string;
 }
 
 import { brl } from '@/lib/walletApi';
@@ -124,6 +126,7 @@ export const apiRegisterDownload = async (eventPhotoId: string, confirmPurchase 
     charged: charged === 'none' || charged === 'free' || charged === 'wallet' ? charged : undefined,
     priceCents: Number(data?.price_cents) || 0,
     status: mapDownloadStatus(data?.status),
+    imageUrl: typeof data?.image_url === 'string' ? data.image_url : undefined,
   };
 };
 

@@ -63,7 +63,7 @@ export default function ComprarFotos() {
           <ul className={`mt-6 grid gap-2 ${n === 1 ? "grid-cols-1" : "grid-cols-3"}`}>
             {link.photos.map((p, i) => (
               <li key={p.id} className="relative aspect-[3/4] overflow-hidden rounded-xl bg-[#1a1a1a]">
-                <img src={p.imageUrl} alt={`Foto ${i + 1}`} className={`h-full w-full ${n === 1 ? "object-contain" : "object-cover"}`} />
+                {p.imageUrl ? <img src={p.imageUrl} alt={`Foto ${i + 1}`} className={`h-full w-full ${n === 1 ? "object-contain" : "object-cover"}`} /> : <span className="flex h-full w-full items-center justify-center p-2 text-center text-xs text-[var(--buky-muted)]">Prévia em preparação</span>}
                 <span aria-hidden className="pointer-events-none absolute inset-0 flex items-center justify-center text-2xl font-black italic text-white/50">3BUK</span>
               </li>
             ))}

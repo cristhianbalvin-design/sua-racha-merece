@@ -6,6 +6,7 @@ import { SHOW_FACE_SEARCH } from '@/config/features';
 import { Navigate } from 'react-router-dom';
 import { apiGetRegionsWithId, apiGetSportsWithId, apiGetPhotographers, Photographer } from '@/lib/mockApi';
 import { PhotoPlaceFields } from '@/components/admin/PhotoPlaceFields';
+import { PreviewBackfill } from '@/components/admin/PreviewBackfill';
 import AdminPhotoTabs from '@/components/admin/AdminPhotoTabs';
 import AdminPageHeader from '@/components/admin/AdminPageHeader';
 
@@ -149,6 +150,7 @@ const AdminEventPhotos = () => {
       <AdminPageHeader />
 
       <AdminPhotoTabs />
+      <PreviewBackfill />
 
       <div className="bg-card border border-border rounded-lg shadow-sm p-6 space-y-6">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

@@ -466,6 +466,8 @@ export const pt = {
     fotografo: "Fotógrafo",
     todosFotografos: "Todos",
     buscarTodos: "Buscar com todos os fotógrafos",
+    previaPreparando: "Prévia em preparação",
+    amostraAviso: "Você vê uma amostra com marca d'água. A foto original, sem marca, vem depois da compra ou da cortesia.",
     buscando: [
       "Analisando sua selfie…",
       "Comparando com as fotos do evento…",

@@ -124,6 +124,7 @@ describe('upload-event-photo Edge Function', () => {
     mockFetch.mockResolvedValue({
       ok: true,
       json: async () => ({ embedding: [0.1, 0.2, 0.3] }),
+      arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer,
     } as any);
   });
 
@@ -165,6 +166,7 @@ describe('upload-event-photo Edge Function', () => {
       expect(insertSpy).toHaveBeenCalledWith({
         campaign_id: null,
         image_url: 'http://bucket/test.jpg',
+        preview_url: 'http://bucket/test.jpg',
         embedding: '[0.1,0.2,0.3]',
         region_id: REGION_ID,
         sport_id: SPORT_ID,
@@ -175,6 +177,18 @@ describe('upload-event-photo Edge Function', () => {
         uploaded_by_photographer: false,
       });
       expect(eventPhotoSelects).toEqual(['*']);
+      // SQL 70: vista previa con marca de agua en previews/, con el mismo nombre en .jpg.
+      expect(mockFetch).toHaveBeenCalledWith('http://railway.test/preview', expect.objectContaining({ method: 'POST' }));
+      expect(storage.upload).toHaveBeenCalledWith(`previews/${EXPECTED_PATH.replace(/\.[^.]+$/, '')}.jpg`, expect.any(Uint8Array), { contentType: 'image/jpeg', upsert: true });
+    });
+
+    it('si la vista previa falla, guarda la foto igual con preview_url null', async () => {
+      mockFetch.mockImplementation(async (url: string) => url.endsWith('/preview')
+        ? ({ ok: false, status: 500 } as any)
+        : ({ ok: true, json: async () => ({ embedding: [0.1, 0.2, 0.3] }) } as any));
+      const res = await handler(buildRequest(buildForm()));
+      expect(res.status).toBe(200);
+      expect(insertSpy).toHaveBeenCalledWith(expect.objectContaining({ preview_url: null, status: 'published' }));
     });
 
     it('responde 400 si el photographer_id del formulario no es un UUID', async () => {
@@ -242,7 +256,8 @@ describe('upload-event-photo Edge Function', () => {
 
       const res = await handler(buildRequest(buildForm()));
       expect(res.status).toBe(500);
-      expect(storage.remove).toHaveBeenCalledWith([EXPECTED_PATH]);
+      // Se borran el original y su vista previa.
+      expect(storage.remove).toHaveBeenCalledWith([EXPECTED_PATH, `previews/${EXPECTED_PATH.replace(/\.[^.]+$/, '')}.jpg`]);
     });
   });
 });

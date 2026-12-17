@@ -1,9 +1,10 @@
+import { withDisplayUrls } from '@/lib/photoDisplayUrl';
 /** Moderação de fotos de eventos (admin). Nunca seleciona `embedding`. */
 import { supabase } from '@/lib/supabase';
 import type { PhotoStatus } from '@/lib/photoStatus';
 
 export const MODERATION_PHOTO_COLUMNS =
-  'id, image_url, created_at, city, event_date, status, photographer_id, sport_id, region_id, rejection_reason, reviewed_at, uploaded_by_photographer';
+  'id, preview_url, created_at, city, event_date, status, photographer_id, sport_id, region_id, rejection_reason, reviewed_at, uploaded_by_photographer';
 
 export interface ModerationPhoto {
   id: string;
@@ -49,7 +50,8 @@ export const apiListModerationPhotos = async (
   if (filters.city) query = query.eq('city', filters.city);
   const { data, error, count } = await query;
   if (error) throw error;
-  return { photos: (data ?? []) as ModerationPhoto[], total: count ?? 0 };
+  const photos = await withDisplayUrls((data ?? []) as unknown as (Omit<ModerationPhoto, 'image_url'> & { preview_url: string | null })[]);
+  return { photos: photos as ModerationPhoto[], total: count ?? 0 };
 };
 
 export const apiCountPendingPhotos = async (): Promise<number> => {

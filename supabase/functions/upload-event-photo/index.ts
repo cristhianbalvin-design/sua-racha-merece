@@ -25,7 +25,7 @@ const PHOTOGRAPHER_ALLOWED_TYPES: Record<string, string> = {
 
 // Columnas devueltas a un fotógrafo (sin embedding)
 const PHOTOGRAPHER_SELECT =
-  "id, image_url, status, region_id, sport_id, city, photographer_id, event_date, created_at";
+  "id, image_url, preview_url, status, region_id, sport_id, city, photographer_id, event_date, created_at";
 
 serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -187,12 +187,36 @@ serve(async (req) => {
     const { data: publicUrlData } = supabaseAdmin.storage.from("event-photos").getPublicUrl(filePath);
     const imageUrl = publicUrlData.publicUrl;
 
+    // 4.b Vista previa con marca de agua (Railway /preview). Si falla, la foto se guarda igual
+    // y la vista previa se genera después desde admin > Fotos de eventos.
+    const previewPath = `previews/${filePath.replace(/\.[^.]+$/, "")}.jpg`;
+    let previewUrl: string | null = null;
+    try {
+      const previewForm = new FormData();
+      previewForm.append("file", file);
+      const previewRes = await fetch(`${railwayUrl.replace(/\/$/, "")}/preview`, {
+        method: "POST",
+        headers: { "X-Service-Secret": serviceSecret },
+        body: previewForm,
+      });
+      if (!previewRes.ok) throw new Error(`preview ${previewRes.status}`);
+      const previewBytes = new Uint8Array(await previewRes.arrayBuffer());
+      const { error: previewUploadError } = await supabaseAdmin.storage
+        .from("event-photos")
+        .upload(previewPath, previewBytes, { contentType: "image/jpeg", upsert: true });
+      if (previewUploadError) throw previewUploadError;
+      previewUrl = supabaseAdmin.storage.from("event-photos").getPublicUrl(previewPath).data.publicUrl;
+    } catch (previewError) {
+      console.error("Preview generation failed:", previewError);
+    }
+
     // 5. Insertar en Base de Datos (event_photos)
     const { data: insertData, error: insertError } = await supabaseAdmin
       .from("event_photos")
       .insert({
         campaign_id: null,
         image_url: imageUrl,
+        preview_url: previewUrl,
         embedding: `[${embedding.join(",")}]`,
         region_id: regionId,
         sport_id: sportId,
@@ -210,7 +234,7 @@ serve(async (req) => {
       console.error("Database Insert Error:", insertError);
 
       console.log(`Rolling back: Deleting orphaned file ${filePath} from Storage`);
-      await supabaseAdmin.storage.from("event-photos").remove([filePath]);
+      await supabaseAdmin.storage.from("event-photos").remove(previewUrl ? [filePath, previewPath] : [filePath]);
 
       throw new Error("Failed to save event photo record in database");
     }
