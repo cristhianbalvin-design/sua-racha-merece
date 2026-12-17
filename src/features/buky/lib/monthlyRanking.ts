@@ -97,9 +97,21 @@ export function useRankingAnnouncements() {
   const { user } = useAuth();
   return useQuery({ queryKey: ["buky", "ranking-announcements", user?.id], queryFn: getRankingAnnouncements, enabled: !!user, staleTime: 30_000, refetchInterval: 60_000 });
 }
+/** SQL 69: tope diario de envío (21 por día, sumando todos los envíos). */
+export interface RankingSendStatus { sent_today: number; daily_limit: number; remaining: number }
+export async function getSendStatus(): Promise<RankingSendStatus> {
+  const { data, error } = await supabase.rpc("buky_ranking_send_status");
+  if (error) throw error;
+  return data as RankingSendStatus;
+}
+export function useSendStatus(enabled = true) {
+  const { user } = useAuth();
+  return useQuery({ queryKey: ["buky", "send-status", user?.id], queryFn: getSendStatus, enabled: !!user && enabled, staleTime: 0 });
+}
 export function useSendRanking() {
   const qc = useQueryClient();
   return useMutation({ mutationFn: sendRanking, retry: false, onSuccess: () => {
+    void qc.invalidateQueries({ queryKey: ["buky", "send-status"] });
     void qc.invalidateQueries({ queryKey: ["buky", "summary"] });
     void qc.invalidateQueries({ queryKey: ["buky", "monthly-ranking"] });
     void qc.invalidateQueries({ queryKey: ["buky", "month-cycle"] });
