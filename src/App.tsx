@@ -21,7 +21,6 @@ import Landing from "./pages/Landing";
 import Institucional from "./pages/Institucional";
 import ForgotPassword from "./pages/ForgotPassword";
 import ResetPassword from "./pages/ResetPassword";
-import ComprarFotos from "./pages/ComprarFotos";
 import PublicCampaignPreview from "./pages/PublicCampaignPreview";
 import AdminLogin from "./pages/admin/AdminLogin";
 import AdminUsers from "./pages/admin/AdminUsers";
@@ -91,7 +90,7 @@ const AnimatedRoutes = () => {
       <Route path="/registro" element={<Navigate to={`/cadastro${location.search}`} replace state={location.state} />} />
       <Route path="/termos-premium" element={<PageTransition><PremiumTerms /></PageTransition>} />
       {/* /pagamento-concluido es un HTML estático (public/pagamento-concluido), fuera de React. */}
-      <Route path="/comprar-fotos" element={IS_NATIVE ? <Navigate to="/app/fotos" replace /> : <ComprarFotos />} />
+      <Route path="/comprar-fotos" element={<Navigate to="/app/fotos?compra=saldo" replace />} />
       <Route path="/c/:id" element={<PageTransition><PublicCampaignPreview /></PageTransition>} />
 
       <Route path="/patrocinador/acesso" element={<PatrocinadorAcesso />} />

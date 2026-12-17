@@ -1,6 +1,6 @@
 import CpfDialog from "@/components/CpfDialog";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { App as CapApp } from "@capacitor/app";
 import { Camera, Check, ChevronRight, Download, ExternalLink, Gift, Images, ShoppingBag, Wallet, X } from "lucide-react";
@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { PHOTO_SALES_ENABLED, SHOW_FACE_SEARCH } from "@/config/features";
 import { useAuth } from "@/contexts/AuthContext";
 import { IS_NATIVE } from "@/lib/platform";
-import { apiCreatePhotoCheckout, apiCreatePhotoLink, apiGetOwnedPhotoIds, MAX_PHOTOS_PER_PURCHASE, PhotoPurchaseError, purchaseErrorMessage } from "@/lib/photoPurchaseApi";
+import { apiBuyPhotosWithBalance, apiGetOwnedPhotoIds, MAX_PHOTOS_PER_PURCHASE, PhotoPurchaseError, purchaseErrorMessage } from "@/lib/photoPurchaseApi";
 import { pt } from "../i18n";
 import { fmtDate, ScreenHeader, Sheet } from "../components/ui";
 import EventCalendar from "../components/EventCalendar";
@@ -16,6 +16,8 @@ import { apiGetDownloadStatus } from "@/lib/libraryApi";
 import { apiSyncPayments, brl } from "@/lib/walletApi";
 import { courtesyState, downloadPhoto, FaceSearchError, getActiveFaceConsent, listFotoEvents, saveErrorMessage, saveFaceConsent, searchMyPhotos, type FotoEvent, type FotoMatch } from "../lib/fotos";
 import { supabase } from "@/lib/supabase";
+import { savePhoto } from "@/lib/savePhoto";
+import { clearPendingPhotoPurchase, readPendingPhotoPurchase, writePendingPhotoPurchase, type PendingPhotoPurchase } from "@/lib/pendingPhotoPurchase";
 import { pageSlice } from "../lib/listPage";
 
 const DRIVE_URL = "https://drive.google.com/drive/folders/1fgjMr5gKO2aDpTvbeYVio_HtbF-IX4tI";
@@ -27,6 +29,8 @@ const DRIVE_URL = "https://drive.google.com/drive/folders/1fgjMr5gKO2aDpTvbeYVio
  */
 export default function Fotos() {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const [pending, setPending] = useState(readPendingPhotoPurchase);
   const { isAdmin } = useAuth();
   const { data: events = [], isLoading: loadingEvents } = useQuery({
     queryKey: ["buky", "foto-events"],
@@ -53,7 +57,7 @@ export default function Fotos() {
   const [selected, setSelected] = useState<string[]>([]);
   const [paying, setPaying] = useState(false);
   const [downloading, setDownloading] = useState(false);
-  const [buy, setBuy] = useState<{ m: FotoMatch; priceCents: number; balanceCents: number; insufficient: boolean } | null>(null);
+  const [buy, setBuy] = useState<{ purchase: PendingPhotoPurchase; balanceCents: number } | null>(null);
   const { data: photoStatus, refetch: refetchStatus } = useQuery({ queryKey: ["photo-status"], queryFn: apiGetDownloadStatus, enabled: SHOW_FACE_SEARCH });
   const { data: owned, refetch: refetchOwned } = useQuery({ queryKey: ["photo-owned"], queryFn: apiGetOwnedPhotoIds, enabled: SHOW_FACE_SEARCH });
   const isOwned = (id: string) => owned?.has(id) ?? false;
@@ -158,7 +162,7 @@ export default function Fotos() {
         setBuy(null);
       } else if (r.purchase) {
         // Solo llega aquí si la cortesía se agotó entretanto o si falta saldo.
-        if (confirm) setBuy({ m, ...r.purchase });
+        if (confirm) setBuy({ purchase: { photos: [{ id: m.id, preview_url: m.preview_url ?? m.image_url }], amountCents: r.purchase.priceCents, createdAt: Date.now() }, balanceCents: r.purchase.balanceCents });
         else toast.error(pt.fotos.cortesiaIndisponivel);
       } else if (r.cpfRequired) {
         setCpfRetry(() => () => void baixar(m, confirm));
@@ -173,19 +177,37 @@ export default function Fotos() {
     }
   };
 
-  /** Web: directo a Mercado Pago. App: 3buk.com en el navegador del sistema, con un enlace de un solo uso. */
-  const comprar = async (ids: string[]) => {
-    if (paying || ids.length === 0) return;
+  // La compra pendiente guarda solo vistas previas; el servidor vuelve a validar cada foto.
+  const comprar = (ids: string[]) => {
+    if (paying || !ids.length) return;
+    const photos = ids.map(id => {
+      const match = matches.find(m => m.id === id);
+      return { id, preview_url: match?.preview_url ?? match?.image_url ?? null };
+    });
+    setBuy({ purchase: { photos, amountCents: (photoStatus?.priceCents ?? 0) * ids.length, createdAt: Date.now() }, balanceCents: photoStatus?.balanceCents ?? 0 });
+  };
+  const pagar = async (purchase: PendingPhotoPurchase) => {
+    if (paying) return;
+    if (Date.now() - purchase.createdAt >= 7200000) { clearPendingPhotoPurchase(); setPending(null); setBuy(null); toast.error(pt.fotos.compraExpirada); return; }
     setPaying(true);
     try {
-      window.location.assign(IS_NATIVE ? await apiCreatePhotoLink(ids) : await apiCreatePhotoCheckout({ photoIds: ids }));
-      if (IS_NATIVE) setPaying(false);
+      const result = await apiBuyPhotosWithBalance(purchase.photos.map(p => p.id));
+      clearPendingPhotoPurchase(); setPending(null); setBuy(null); setOpen(null); setSelected([]);
+      void refetchOwned(); void refetchStatus();
+      let saveFailed = false;
+      for (const photo of result.photos) {
+        try { await savePhoto(photo.image_url, photo.id); } catch { saveFailed = true; }
+      }
+      if (saveFailed) toast.error(pt.fotos.compraSalvaErro);
+      else toast.success(pt.fotos.comprada);
     } catch (e) {
-      setPaying(false);
-      if (e instanceof PhotoPurchaseError && e.reason === "cpf_required") setCpfRetry(() => () => void comprar(ids));
-      else toast.error(purchaseErrorMessage(e), { duration: 8000 });
+      if (e instanceof PhotoPurchaseError && e.reason === "cpf_required") setCpfRetry(() => () => void pagar(purchase));
+      else if (e instanceof PhotoPurchaseError && e.reason === "insufficient_balance") {
+        const details = e as PhotoPurchaseError & { amountCents?: number; balanceCents?: number };
+        setBuy({ purchase: { ...purchase, amountCents: details.amountCents ?? purchase.amountCents }, balanceCents: details.balanceCents ?? 0 });
+      } else toast.error(purchaseErrorMessage(e), { duration: 8000 });
       if (e instanceof PhotoPurchaseError && e.reason === "already_owned") void refetchOwned();
-    }
+    } finally { setPaying(false); }
   };
 
   const alternar = (id: string) => {
@@ -204,6 +226,7 @@ export default function Fotos() {
       <div>
         <ScreenHeader title={pt.fotos.titulo} />
         <p className="px-6 pt-3 text-[16px] text-[var(--buky-muted)]">{pt.fotos.sub}</p>
+        {params.get("compra") === "saldo" && <p className="px-6 pt-3">{pt.fotos.compraSaldoAviso}</p>}
         <div className="px-6">
           <a href={DRIVE_URL} target="_blank" rel="noreferrer" className="buky-btn mt-6">
             {pt.fotos.verFotos} <ExternalLink size={18} />
@@ -218,6 +241,13 @@ export default function Fotos() {
       {cpfRetry && <CpfDialog onClose={() => setCpfRetry(null)} onSaved={() => { const retry = cpfRetry; setCpfRetry(null); retry(); }} />}
       <ScreenHeader title={pt.fotos.titulo} />
       <p className="px-6 pt-3 text-[16px] text-[var(--buky-muted)]">{pt.fotos.sub}</p>
+      {params.get("compra") === "saldo" && <p className="px-6 pt-3">{pt.fotos.compraSaldoAviso}</p>}
+      {pending && <div className="mx-6 mt-4 rounded-xl border border-[var(--buky-line)] p-4">
+        <p className="font-semibold">{pt.fotos.compraPendente}</p>
+        <div className="mt-2 flex flex-wrap gap-2">{pending.photos.map(p => p.preview_url && <img key={p.id} src={p.preview_url} alt="" className="h-16 w-16 object-cover" />)}</div>
+        <button type="button" className="buky-btn mt-3" disabled={paying} onClick={() => void pagar(pending)}>{pt.fotos.pagarSaldo(brl(pending.amountCents))}</button>
+        <button type="button" className="mt-2 w-full py-2 underline" onClick={() => { clearPendingPhotoPurchase(); setPending(null); }}>{pt.fotos.descartar}</button>
+      </div>}
       <Link to="/app/fotos/minhas" className="mx-6 mt-4 inline-flex items-center gap-2 py-2 text-[15px] font-semibold text-[var(--buky-neon)]">
         <Images size={18} /> {pt.fotos.minhas}
       </Link>
@@ -358,25 +388,20 @@ export default function Fotos() {
               </>
             ) : (
               <>
-                {canBuy && (
-                  <div>
-                    <button type="button" className="buky-btn" disabled={paying || downloading} onClick={() => void comprar([open.id])}>
-                      <ShoppingBag size={18} /> {paying ? pt.fotos.abrindoPagamento : pt.fotos.comprarEsta(brl(price))}
-                    </button>
-                    {IS_NATIVE && <p className="mt-2 text-center text-xs text-[var(--buky-muted)]">{pt.fotos.pagamentoNoSite}</p>}
-                    {!IS_NATIVE && gift?.kind !== "available" && (photoStatus?.balanceCents ?? 0) >= price && (
-                      <button type="button" className="mt-1 w-full py-2 text-sm text-[var(--buky-muted)] underline" disabled={paying || downloading} onClick={() => setBuy({ m: open, priceCents: price, balanceCents: photoStatus?.balanceCents ?? 0, insufficient: false })}>
-                        {pt.fotos.pagarComSaldo(brl(photoStatus?.balanceCents ?? 0))}
-                      </button>
-                    )}
-                  </div>
-                )}
                 {gift?.kind === "available" && (
                   <div>
                     <button type="button" className="buky-btn buky-btn-light" disabled={paying || downloading} onClick={() => setCourtesy(open)}>
                       <Gift size={18} /> {downloading ? pt.fotos.baixando : pt.fotos.cortesia}
                     </button>
                     <p className="mt-2 text-center text-xs text-[var(--buky-muted)]">{pt.fotos.cortesiaRestam(gift.remaining)}</p>
+                  </div>
+                )}
+                {canBuy && (
+                  <div>
+                    <button type="button" className="buky-btn" disabled={paying || downloading} onClick={() => void comprar([open.id])}>
+                      <ShoppingBag size={18} /> {paying ? pt.fotos.abrindoPagamento : pt.fotos.comprarEsta(brl(price))}
+                    </button>
+
                   </div>
                 )}
                 {gift?.kind === "progress" && (
@@ -443,29 +468,18 @@ export default function Fotos() {
       </Sheet>
 
       <Sheet open={Boolean(buy)} onClose={() => setBuy(null)} label={pt.fotos.comprarTitulo}>
-        {buy && (
-          <>
-            <Wallet size={30} className="text-[var(--buky-neon)]" />
-            <h2 className="font-buky mt-3 text-[28px] leading-none">{pt.fotos.comprarTitulo}</h2>
-            <p className="mt-3 text-[15px] leading-snug text-[var(--buky-muted)]">
-              {buy.insufficient
-                ? pt.fotos.semSaldoTexto(brl(buy.priceCents), brl(buy.balanceCents))
-                : pt.fotos.comprarTexto(brl(buy.priceCents), brl(buy.balanceCents))}
-            </p>
-            {buy.insufficient ? (
-              <button type="button" className="buky-btn mt-5" onClick={() => navigate("/app/perfil/saldo")}>
-                {pt.fotos.recarregar}
-              </button>
-            ) : (
-              <button type="button" className="buky-btn mt-5" disabled={downloading} onClick={() => void baixar(buy.m, true)}>
-                {downloading ? pt.fotos.baixando : pt.fotos.comprar(brl(buy.priceCents))}
-              </button>
-            )}
-            <button type="button" className="mt-2 w-full py-3 text-sm text-[var(--buky-muted)]" onClick={() => setBuy(null)}>
-              {pt.comum.cancelar}
-            </button>
-          </>
-        )}
+        {buy && <>
+          <Wallet size={30} className="text-[var(--buky-neon)]" />
+          <h2 className="font-buky mt-3 text-[28px]">{pt.fotos.comprarTitulo}</h2>
+          {buy.balanceCents < buy.purchase.amountCents ? <>
+            <p className="mt-3">{pt.fotos.faltaSaldo(brl(buy.purchase.amountCents - buy.balanceCents), brl(buy.balanceCents))}</p>
+            <button type="button" className="buky-btn mt-5" onClick={() => { writePendingPhotoPurchase(buy.purchase); navigate(`/app/perfil/saldo?valor=${buy.purchase.amountCents - buy.balanceCents}&voltar=fotos`); }}>{pt.fotos.recarregar}</button>
+          </> : <>
+            <p className="mt-3">{pt.fotos.confirmarSaldo(brl(buy.purchase.amountCents), brl(buy.balanceCents))}</p>
+            <button type="button" className="buky-btn mt-5" disabled={paying} onClick={() => void pagar(buy.purchase)}>{pt.fotos.pagarSaldo(brl(buy.purchase.amountCents))}</button>
+          </>}
+          <button type="button" className="mt-2 w-full py-3" onClick={() => setBuy(null)}>{pt.comum.cancelar}</button>
+        </>}
       </Sheet>
 
       <Sheet open={pickEvent} onClose={() => setPickEvent(false)} label={pt.fotos.escolherEvento}>
