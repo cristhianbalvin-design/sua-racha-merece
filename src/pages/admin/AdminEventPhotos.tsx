@@ -4,7 +4,8 @@ import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
 import { SHOW_FACE_SEARCH } from '@/config/features';
 import { Navigate } from 'react-router-dom';
-import { apiGetRegionsWithId, apiGetSportsWithId, apiGetUniqueCities, apiGetPhotographers, Photographer } from '@/lib/mockApi';
+import { apiGetRegionsWithId, apiGetSportsWithId, apiGetPhotographers, Photographer } from '@/lib/mockApi';
+import { PhotoPlaceFields } from '@/components/admin/PhotoPlaceFields';
 import AdminPhotoTabs from '@/components/admin/AdminPhotoTabs';
 import AdminPageHeader from '@/components/admin/AdminPageHeader';
 
@@ -27,7 +28,6 @@ const AdminEventPhotos = () => {
   // New states for optional fields
   const [regions, setRegions] = useState<{id: string, name: string}[]>([]);
   const [sports, setSports] = useState<{id: string, name: string}[]>([]);
-  const [cities, setCities] = useState<string[]>([]);
   const [photographers, setPhotographers] = useState<Photographer[]>([]);
 
   const [selectedRegion, setSelectedRegion] = useState('');
@@ -41,7 +41,6 @@ const AdminEventPhotos = () => {
     // Fetch lists
     apiGetRegionsWithId().then(setRegions).catch(console.error);
     apiGetSportsWithId().then(setSports).catch(console.error);
-    apiGetUniqueCities().then(setCities).catch(console.error);
     apiGetPhotographers().then(data => setPhotographers(data.filter(p => !p.is_hidden))).catch(console.error);
   }, []);
 
@@ -169,20 +168,14 @@ const AdminEventPhotos = () => {
             />
           </div>
 
-          <div>
-            <label className="block text-sm font-medium text-foreground mb-2">Região <span className="text-red-500">*</span></label>
-            <select 
-              className="w-full bg-background border border-input rounded-md px-3 py-2 focus:ring-2 focus:ring-primary"
-              value={selectedRegion}
-              onChange={(e) => setSelectedRegion(e.target.value)}
-              disabled={isUploading}
-            >
-              <option value="">-- Nenhuma --</option>
-              {regions.map((r) => (
-                <option key={r.id} value={r.id}>{r.name}</option>
-              ))}
-            </select>
-          </div>
+          <PhotoPlaceFields
+            regions={regions}
+            regionId={selectedRegion}
+            city={selectedCity}
+            onChange={({ regionId, city }) => { setSelectedRegion(regionId); setSelectedCity(city); }}
+            disabled={isUploading}
+            selectClass="w-full bg-background border border-input rounded-md px-3 py-2 focus:ring-2 focus:ring-primary"
+          />
 
           <div>
             <label className="block text-sm font-medium text-foreground mb-2">Esporte <span className="text-red-500">*</span></label>
@@ -197,24 +190,6 @@ const AdminEventPhotos = () => {
                 <option key={s.id} value={s.id}>{s.name}</option>
               ))}
             </select>
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-foreground mb-2">Cidade <span className="text-red-500">*</span></label>
-            <input 
-              type="text"
-              list="cities-list"
-              className="w-full bg-background border border-input rounded-md px-3 py-2 focus:ring-2 focus:ring-primary"
-              placeholder="Ex: São Paulo"
-              value={selectedCity}
-              onChange={(e) => setSelectedCity(e.target.value)}
-              disabled={isUploading}
-            />
-            <datalist id="cities-list">
-              {cities.map((city, i) => (
-                <option key={i} value={city} />
-              ))}
-            </datalist>
           </div>
 
           <div>

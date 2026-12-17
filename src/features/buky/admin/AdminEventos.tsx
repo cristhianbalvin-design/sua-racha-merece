@@ -27,7 +27,8 @@ function EventCard({ event }: { event: AdminEvent }) {
       else toast.success(`Mínimo não atingido: ${result.refunded} reservas devolvidas.`);
     } catch (error) { toast.error(eventErrorMessage(errorCode(error))); }
   };
-  return <article className={`${card} space-y-2 p-4`}>
+  return <article className={`${card} space-y-2 border-l-4 border-primary p-4`}>
+    <p className="text-[11px] font-bold uppercase tracking-wide text-primary">Evento criado por organizador</p>
     <div className="flex flex-wrap items-center gap-2"><h3 className="mr-auto font-bold">{event.title}</h3><Badge tone={status.tone}>{status.label}</Badge>{event.close_is_test && (event.status === "closed_ok" || event.status === "closed_failed") && <Badge tone="yellow">Teste</Badge>}</div>
     <p className="text-sm">{event.creator_name} · {kindLabel(event.creator_kind)} · {dt(event.starts_at)}</p>
     <p className="text-sm">{brl(event.price_cents)} por pessoa · {event.people_requested} pessoas solicitadas · mínimo {event.min_participants} · {event.participants} participantes</p>
@@ -49,7 +50,8 @@ function CreatorRequestCard({ request }: { request: AdminCreatorRequest }) {
     if (!approve && !reason.trim()) { toast.error(eventErrorMessage("reason_required")); return; }
     try { await review.mutateAsync({ id: request.id, approve, reason: approve ? null : reason.trim() }); toast.success(approve ? "Solicitação aprovada." : "Solicitação rejeitada."); setRejecting(false); } catch (error) { toast.error(eventErrorMessage(errorCode(error))); }
   };
-  return <article className={`${card} space-y-2 p-4`}>
+  return <article className={`${card} space-y-2 border-l-4 border-sky-500 p-4`}>
+    <p className="text-[11px] font-bold uppercase tracking-wide text-sky-400">Pedido para ser organizador · não é um evento</p>
     <div className="flex flex-wrap items-center gap-2"><h3 className="mr-auto font-bold">{request.display_name}</h3><Badge tone={status.tone}>{status.label}</Badge></div>
     <p className="text-sm">{kindLabel(request.kind)} · {request.email || "E-mail não informado"} · {dt(request.created_at)}</p>
     {request.message && <p className="whitespace-pre-wrap text-sm">{request.message}</p>}
@@ -63,6 +65,7 @@ export function CreatorRequests() {
   const [status, setStatus] = useState<CreatorRequest["status"] | "">("pending");
   const requests = useAdminCreatorRequests(status);
   return <div className="space-y-4">
+    <p className="rounded-xl border border-sky-500/40 bg-sky-500/10 p-3 text-sm">Aqui ficam os pedidos de pessoas que querem <b>organizar eventos</b>. Aprovar um pedido não cria nenhum evento: a pessoa passa a poder criar os próprios eventos, que chegam depois em <b>Eventos</b> para aprovação.</p>
     <FilterBar title={requests.data ? `${requests.data.length} ${requests.data.length === 1 ? "solicitação" : "solicitações"}` : undefined}>
       <label className="text-xs font-bold text-muted-foreground">Estado<select className={inputCls} value={status} onChange={(e) => setStatus(e.target.value as CreatorRequest["status"] | "")}><option value="pending">Pendentes</option><option value="approved">Aprovadas</option><option value="rejected">Rejeitadas</option><option value="">Todas</option></select></label>
     </FilterBar>

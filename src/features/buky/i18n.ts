@@ -461,7 +461,11 @@ export const pt = {
     selfie: "Tirar selfie",
     trocarSelfie: "Trocar selfie",
     selfieSub: "Só é usada para buscar você",
-    galeria: "ou escolha uma foto da galeria",
+    galeria: "Da galeria",
+    suaFotoRosto: "Sua foto de rosto",
+    fotografo: "Fotógrafo",
+    todosFotografos: "Todos",
+    buscarTodos: "Buscar com todos os fotógrafos",
     buscando: [
       "Analisando sua selfie…",
       "Comparando com as fotos do evento…",
@@ -472,7 +476,7 @@ export const pt = {
       `${n} ${n === 1 ? "encontrada" : "encontradas"}`,
     nenhuma: "Não encontramos você neste evento.",
     nenhumaDica:
-      "Tente outra selfie, de frente e com boa luz, ou outro evento.",
+      "Tente outra foto, de frente, sem óculos escuros e com boa luz. Você também pode escolher uma foto da galeria ou outro evento.",
     baixar: "Baixar foto",
     baixando: "Salvando…",
     baixada: "Foto salva na galeria!",

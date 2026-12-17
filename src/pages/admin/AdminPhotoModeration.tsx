@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { Check, ChevronLeft, ChevronRight, Loader2, Maximize2, X } from 'lucide-react';
 import { SHOW_FACE_SEARCH } from '@/config/features';
 import { apiGetPhotographers, apiGetRegionsWithId, apiGetSportsWithId, type Photographer } from '@/lib/mockApi';
+import { PhotoPlaceFields, type PhotoRegion } from '@/components/admin/PhotoPlaceFields';
 import {
   apiCountPendingPhotos,
   apiListModerationPhotos,
@@ -31,6 +32,8 @@ const AdminPhotoModerationPage = () => {
   const status: PhotoStatus = isPhotoStatus(rawStatus) ? rawStatus : 'pending';
   const photographerId = params.get('fotografo') || '';
   const eventDate = params.get('data') || '';
+  const regionId = params.get('estado') || '';
+  const city = params.get('cidade') || '';
   const page = Math.max(0, Number(params.get('pagina') || '0') || 0);
 
   const [photos, setPhotos] = useState<ModerationPhoto[]>([]);
@@ -45,11 +48,12 @@ const AdminPhotoModerationPage = () => {
   const [photographers, setPhotographers] = useState<Photographer[]>([]);
   const [sports, setSports] = useState<Record<string, string>>({});
   const [regions, setRegions] = useState<Record<string, string>>({});
+  const [regionList, setRegionList] = useState<PhotoRegion[]>([]);
 
   useEffect(() => {
     apiGetPhotographers().then(setPhotographers).catch(console.error);
     apiGetSportsWithId().then((l) => setSports(Object.fromEntries(l.map((s) => [s.id, s.name])))).catch(console.error);
-    apiGetRegionsWithId().then((l) => setRegions(Object.fromEntries(l.map((r) => [r.id, r.name])))).catch(console.error);
+    apiGetRegionsWithId().then((l) => { setRegions(Object.fromEntries(l.map((r) => [r.id, r.name]))); setRegionList(l); }).catch(console.error);
   }, []);
 
   const photographerName = useMemo(() => Object.fromEntries(photographers.map((p) => [p.id, p.name])), [photographers]);
@@ -59,7 +63,7 @@ const AdminPhotoModerationPage = () => {
     setError(false);
     try {
       const [res, pend] = await Promise.all([
-        apiListModerationPhotos({ status, photographerId: photographerId || undefined, eventDate: eventDate || undefined }, page, PAGE_SIZE),
+        apiListModerationPhotos({ status, photographerId: photographerId || undefined, eventDate: eventDate || undefined, regionId: regionId || undefined, city: city || undefined }, page, PAGE_SIZE),
         apiCountPendingPhotos(),
       ]);
       setPhotos(res.photos);
@@ -72,7 +76,7 @@ const AdminPhotoModerationPage = () => {
     } finally {
       setLoading(false);
     }
-  }, [status, photographerId, eventDate, page]);
+  }, [status, photographerId, eventDate, regionId, city, page]);
 
   useEffect(() => {
     load();
@@ -173,7 +177,21 @@ const AdminPhotoModerationPage = () => {
           <label htmlFor="mod-date" className="block text-xs font-bold text-muted-foreground mb-1">Data do evento</label>
           <input id="mod-date" type="date" className={fieldClass} value={eventDate} onChange={(e) => setFilter('data', e.target.value)} />
         </div>
-        {(photographerId || eventDate) && (
+        <PhotoPlaceFields
+          regions={regionList}
+          regionId={regionId}
+          city={city}
+          required={false}
+          selectClass={fieldClass}
+          onChange={(next) => {
+            const p = new URLSearchParams(params);
+            if (next.regionId) p.set('estado', next.regionId); else p.delete('estado');
+            if (next.city) p.set('cidade', next.city); else p.delete('cidade');
+            p.delete('pagina');
+            setParams(p, { replace: true });
+          }}
+        />
+        {(photographerId || eventDate || regionId || city) && (
           <button type="button" onClick={() => setParams(status === 'pending' ? {} : { status }, { replace: true })} className="text-xs font-bold text-primary hover:underline pb-2">
             Limpar filtros
           </button>

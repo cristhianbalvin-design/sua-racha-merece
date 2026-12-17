@@ -24,6 +24,8 @@ export interface ModerationFilters {
   status: PhotoStatus;
   photographerId?: string;
   eventDate?: string;
+  regionId?: string;
+  city?: string;
 }
 
 export type ModerationAction = 'approve' | 'publish' | 'approve_publish' | 'reject';
@@ -43,6 +45,8 @@ export const apiListModerationPhotos = async (
     .range(from, from + pageSize - 1);
   if (filters.photographerId) query = query.eq('photographer_id', filters.photographerId);
   if (filters.eventDate) query = query.eq('event_date', filters.eventDate);
+  if (filters.regionId) query = query.eq('region_id', filters.regionId);
+  if (filters.city) query = query.eq('city', filters.city);
   const { data, error, count } = await query;
   if (error) throw error;
   return { photos: (data ?? []) as ModerationPhoto[], total: count ?? 0 };

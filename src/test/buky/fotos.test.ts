@@ -15,6 +15,18 @@ describe("Fotos · eventos", () => {
     ]);
     expect(ev[1].subtitle).toBe("19/10/2026 · Rio de Janeiro");
   });
+  it("junta grafías de la misma ciudad y lista los fotógrafos del evento", () => {
+    const ev = buildEvents([
+      row({ city_name: "Niteroi", photographer_id: "p2", photographer_name: "Wellington" }),
+      row({ city_name: "Niterói", photographer_id: "p1", photographer_name: "Ana" }),
+      row({ city_name: "Niterói", photographer_id: "p1", photographer_name: "Ana" }),
+      row({ city_name: "Niterói", photographer_id: null, photographer_name: null }),
+    ]);
+    expect(ev).toHaveLength(1);
+    expect(ev[0].title).toBe("Corrida de rua · Niterói");
+    expect(ev[0].cityVariants).toEqual(["Niteroi", "Niterói"]);
+    expect(ev[0].photographers.map((p) => p.name)).toEqual(["Ana", "Wellington"]);
+  });
   it("evento sin ciudad", () => {
     const [e] = buildEvents([row({ city_name: null })]);
     expect(e.city).toBeNull();

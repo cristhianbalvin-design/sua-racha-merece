@@ -9,6 +9,7 @@ import SendToCampaignSheet from "../components/SendToCampaignSheet";
 import { CycleStatus } from "../components/MonthlyRankingPanel";
 import { useMonthlyRanking } from "../lib/monthlyRanking";
 import { useSummary } from "../lib/hooks";
+import { sendBreakdownText } from "../lib/sendBreakdown";
 
 export default function Bolsa() {
   const { data: s, isLoading, isError, refetch } = useSummary();
@@ -29,7 +30,7 @@ export default function Bolsa() {
       { v: s.found_total, sign: "+", label: pt.bolsa.encontrados, neon: true },
       { v: s.gift_total, sign: "+", label: pt.bolsa.presenteados, neon: true },
       { v: s.sent_total, sign: "−", label: "Enviados", neon: false },
-    ].map((m) => <li key={m.label} className="buky-row flex items-center gap-4 py-3.5 text-[15px]"><span className={`font-buky w-12 text-[22px] ${m.neon ? "text-[var(--buky-neon)]" : "text-[var(--buky-muted)]"}`}>{m.v > 0 ? `${m.sign}${m.v}` : "0"}</span><span>{m.label}</span></li>)}</ul></section>
+    ].map((m) => <li key={m.label} className="buky-row flex items-center gap-4 py-3.5 text-[15px]"><span className={`font-buky w-12 text-[22px] ${m.neon ? "text-[var(--buky-neon)]" : "text-[var(--buky-muted)]"}`}>{m.v > 0 ? `${m.sign}${m.v}` : "0"}</span><span>{m.label}</span></li>)}</ul>{s.gift_total > 0 && <p className="mt-2 text-[12px] text-[var(--buky-faint)]">{sendBreakdownText(s.found_total, s.gift_total)}</p>}</section>
     <SendToCampaignSheet open={sending} balance={s.balance} onClose={() => setSending(false)} />
   </div>;
 }

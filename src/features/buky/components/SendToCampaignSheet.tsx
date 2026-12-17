@@ -4,6 +4,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { Sheet } from "./ui";
 import { CycleStatus } from "./MonthlyRankingPanel";
 import { cycleIsFrozen, getMonthCycle, useMonthCycle, useMonthlyRanking, useSendRanking } from "../lib/monthlyRanking";
+import { useSummary } from "../lib/hooks";
+import { sendBreakdownText, sentToastText } from "../lib/sendBreakdown";
 
 const errors: Record<string, string> = {
   authentication_required: "Entre na sua conta para enviar Bukys.",
@@ -21,6 +23,9 @@ export default function SendToCampaignSheet({ open, balance, onClose }: { open: 
   const cycle = useMonthCycle();
   const ranking = useMonthlyRanking("city", 30);
   const send = useSendRanking();
+  const summary = useSummary();
+  const found = summary.data?.found_total ?? 0;
+  const gift = summary.data?.gift_total ?? 0;
   const submitting = useRef(false);
   const [amount, setAmount] = useState(1);
   const [checking, setChecking] = useState(false);
@@ -58,7 +63,7 @@ export default function SendToCampaignSheet({ open, balance, onClose }: { open: 
       try { sessionStorage.removeItem(storageKey); } catch { /* Sem armazenamento disponível. */ }
       setUncertain(false);
       onClose();
-      toast.success("Bukys enviados para o ranking mensal!");
+      toast.success(sentToastText(amount, found, gift), { duration: 7000 });
     } catch (error) {
       const message = String((error as { message?: string })?.message ?? "");
       const code = Object.keys(errors).find((key) => message.includes(key));
@@ -89,6 +94,7 @@ export default function SendToCampaignSheet({ open, balance, onClose }: { open: 
       </div>
       <div className="mt-3 flex gap-2">{[["Metade", Math.ceil(balance / 2)], ["Tudo", balance]].map(([label, value]) => <button key={label} type="button" disabled={busy || uncertain || balance < 1} className="flex-1 rounded-full border border-[var(--buky-line)] p-2" onClick={() => change(Number(value))}>{label}</button>)}</div>
       <p className="mt-3 text-sm text-[var(--buky-muted)]">O saldo não enviado permanece na sua bolsa para o próximo mês.</p>
+      {summary.data && gift > 0 && <p className="mt-3 rounded-xl border border-[var(--buky-line)] p-3 text-sm" role="note">{sendBreakdownText(found, gift)}</p>}
       {uncertain && <div className="mt-3 rounded-xl border border-[#866b2d] p-3 text-sm text-[#ffd27a]"><p>Não foi possível confirmar o último envio. Confira seu saldo e sua posição antes de enviar novamente; uma nova tentativa pode criar outro envio.</p><button type="button" className="mt-2 font-semibold underline" onClick={() => { try { sessionStorage.removeItem(storageKey); } catch { /* Sem armazenamento disponível. */ } setUncertain(false); }}>Já conferi meu saldo e ranking</button></div>}
     </div>
     <button type="button" className="buky-btn mt-4" disabled={busy || uncertain || frozen || cycle.isError || balance < 1 || amount < 1 || amount > balance || !Number.isInteger(amount)} onClick={() => void submit()}>{busy ? "Enviando..." : `Enviar ${amount} Bukys`}</button>
