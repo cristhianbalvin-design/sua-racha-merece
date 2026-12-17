@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase";
 export const MAX_PHOTOS_PER_PURCHASE = 20;
 
 const REASONS: Record<string, string> = {
+  insufficient_balance: "Saldo insuficiente para comprar as fotos.",
   not_authenticated: "Faça login para comprar a foto.",
   invalid_selection: `Escolha de 1 a ${MAX_PHOTOS_PER_PURCHASE} fotos.`,
   not_for_sale: "A venda de fotos não está disponível agora.",
@@ -21,7 +22,7 @@ const REASONS: Record<string, string> = {
 
 export class PhotoPurchaseError extends Error {
   constructor(public reason: string) {
-    super(REASONS[reason] ?? "Não foi possível abrir o pagamento. Nada foi cobrado. Tente de novo.");
+    super(REASONS[reason] ?? "Não foi possível concluir a compra. Tente de novo.");
     this.name = "PhotoPurchaseError";
   }
 }
@@ -83,4 +84,17 @@ export async function apiGetOwnedPhotoIds(): Promise<Set<string>> {
   const { data, error } = await supabase.from("photo_downloads").select("event_photo_id").eq("user_id", userId);
   if (error) throw error;
   return new Set((data ?? []).map((r) => r.event_photo_id as string));
+}
+
+/** Compra en una sola transacción; las URL originales solo se devuelven tras el cobro. */
+export async function apiBuyPhotosWithBalance(ids: string[]): Promise<{ photos: { id: string; image_url: string }[]; amount_cents: number; balance_cents: number }> {
+  const { data, error } = await supabase.rpc("buky_photo_buy_with_balance" as never, { p_photo_ids: ids } as never);
+  if (error) throw new PhotoPurchaseError("generic");
+  const result = data as unknown as { ok: boolean; reason?: string; photos: { id: string; image_url: string }[]; amount_cents: number; balance_cents: number; missing_cents?: number };
+  if (!result?.ok) {
+    const failure = new PhotoPurchaseError(result?.reason ?? "generic");
+    Object.assign(failure, { amountCents: result?.amount_cents, balanceCents: result?.balance_cents, missingCents: result?.missing_cents });
+    throw failure;
+  }
+  return result;
 }

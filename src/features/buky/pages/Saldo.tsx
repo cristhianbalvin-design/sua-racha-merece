@@ -11,6 +11,7 @@ import { pt } from "../i18n";
 import { ErrorBox, fmtDate, Spinner } from "../components/ui";
 import { apiGetDownloadStatus } from "@/lib/libraryApi";
 import { apiCreateCheckout, apiGetMyWallet, apiSyncPayments, brl, formatCents, walletReasonLabel } from "@/lib/walletApi";
+import { readPendingPhotoPurchase } from "@/lib/pendingPhotoPurchase";
 import { ManualPaymentCard, usePaymentsConfig } from "../components/PaymentsConfig";
 
 const W = pt.saldo;
@@ -22,6 +23,8 @@ const W = pt.saldo;
 export default function Saldo() {
   const qc = useQueryClient();
   const [params, setParams] = useSearchParams();
+  const [requestedCents] = useState(() => Number(params.get("valor")) || 0);
+  const [pendingPhotos] = useState(readPendingPhotoPurchase);
   const [otherAmount, setOtherAmount] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [terms, setTerms] = useState(false);
@@ -73,6 +76,12 @@ export default function Saldo() {
     };
   }, [retorno]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Selecciona la recarga disponible menor que cubra el faltante.
+  const suggested = wallet.data?.topup_options.filter(c => c >= requestedCents).sort((a, b) => a - b)[0];
+  useEffect(() => {
+    if (requestedCents > 0 && wallet.data && !suggested) setOtherAmount(String(Math.min(200, Math.max(10, Math.ceil(requestedCents / 100)))));
+  }, [requestedCents, wallet.data, suggested]);
+
   const pay = async (key: string, input: Parameters<typeof apiCreateCheckout>[0]) => {
     if (busy) return;
     setBusy(key);
@@ -98,6 +107,7 @@ export default function Saldo() {
         <ChevronLeft size={18} /> {pt.perfil.rotulo}
       </Link>
       <h1 className="font-buky mt-1 text-[clamp(30px,9vw,38px)] leading-none">{W.titulo}</h1>
+      {pendingPhotos && w.balance_cents >= pendingPhotos.amountCents && <Link to="/app/fotos" className="buky-btn mt-4">{pt.fotos.concluirCompra}</Link>}
 
       <section className="mt-5 rounded-[22px] border border-[var(--buky-line)] bg-[#111] p-5">
         <p className="buky-label flex items-center gap-2 text-[var(--buky-neon)]">
@@ -116,7 +126,8 @@ export default function Saldo() {
               type="button"
               disabled={busy !== null}
               onClick={() => void pay(`t${c}`, { product: "wallet_topup", amountCents: c })}
-              className="h-12 rounded-full border border-[var(--buky-neon)] text-[15px] font-semibold text-[var(--buky-neon)] disabled:opacity-40"
+              aria-pressed={requestedCents > 0 && c === suggested}
+              className={`h-12 rounded-full border border-[var(--buky-neon)] text-[15px] font-semibold text-[var(--buky-neon)] disabled:opacity-40 ${requestedCents > 0 && c === suggested ? "bg-[rgba(57,255,20,0.2)]" : ""}`}
             >
               {busy === `t${c}` ? "…" : brl(c)}
             </button>
@@ -126,6 +137,7 @@ export default function Saldo() {
           <input type="number" min="10" max="200" step="1" value={otherAmount} onChange={(e) => setOtherAmount(e.target.value)} className="mt-2 block w-full rounded border border-gray-600 bg-black p-2" />
         </label>
         <p className="mt-1 text-xs text-[var(--buky-muted)]">Informe um valor inteiro de R$10 a R$200.</p>
+        {requestedCents > 20000 && !suggested && <p className="mt-1 text-xs text-[var(--buky-muted)]">{pt.fotos.recargasMultiplas}</p>}
         <button type="button" className="buky-btn mt-2" disabled={busy !== null || topupCents(otherAmount) === null} onClick={() => void pay("other", { product: "wallet_topup", amountCents: topupCents(otherAmount)! })}>Recarregar outro valor</button>
         <p className="mt-2 text-[12px] text-[var(--buky-faint)]">{W.devolucao}</p>
         </>}
