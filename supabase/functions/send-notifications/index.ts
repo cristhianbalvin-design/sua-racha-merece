@@ -122,6 +122,12 @@ serve(async (req) => {
                 target_channel: "push",
                 headings: { en: row.subject },
                 contents: { en: row.payload.message },
+                // B13: sonido y prioridad alta para que el aviso suene al llegar.
+                priority: 10,
+                ios_sound: "default",
+                ios_interruption_level: "active",
+                android_visibility: 1,
+                data: { kind: row.kind },
               }),
             },
           );

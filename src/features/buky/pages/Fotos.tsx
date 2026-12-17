@@ -35,6 +35,7 @@ export default function Fotos() {
     enabled: SHOW_FACE_SEARCH,
   });
   const [event, setEvent] = useState<FotoEvent | null>(null);
+  const [photographerId, setPhotographerId] = useState<string | null>(null);
   const [selfie, setSelfie] = useState<File | null>(null);
   const [pickEvent, setPickEvent] = useState(false);
   const [status, setStatus] = useState<"idle" | "loading" | "done" | "error">("idle");
@@ -92,7 +93,7 @@ export default function Fotos() {
           setConsentOpen(true);
           return;
         }
-        const result = await searchMyPhotos(selfie, event);
+        const result = await searchMyPhotos(selfie, event, photographerId);
         if (cancelled) return;
         setMatches(result);
         setSelecting(false);
@@ -116,7 +117,7 @@ export default function Fotos() {
       }
     })();
     return () => { cancelled = true; timers.forEach(clearTimeout); };
-  }, [event, selfie, searchAttempt]);
+  }, [event, selfie, searchAttempt, photographerId]);
 
   const cancelarConsentimento = () => {
     if (consentSaving) return;
@@ -229,20 +230,39 @@ export default function Fotos() {
             <ChevronRight size={18} className="shrink-0" />
           </span>
         </button>
-        <div className="border-t border-[var(--buky-line)]">
-          <button type="button" onClick={() => camRef.current?.click()} className="flex w-full items-center gap-4 py-4 text-left">
+        {event && (event.photographers?.length ?? 0) > 0 && (
+          <div className="border-t border-[var(--buky-line)] py-4">
+            <p className="text-[16px] font-medium">{pt.fotos.fotografo}</p>
+            <div className="mt-2 flex flex-wrap gap-2" role="radiogroup" aria-label={pt.fotos.fotografo}>
+              {[{ id: null as string | null, name: pt.fotos.todosFotografos }, ...event.photographers].map((p) => (
+                <button key={p.id ?? "todos"} type="button" role="radio" aria-checked={photographerId === p.id}
+                  onClick={() => setPhotographerId(p.id)}
+                  className={`rounded-full border px-3 py-1.5 text-[14px] ${photographerId === p.id ? "border-[var(--buky-neon)] bg-[rgba(57,255,20,0.12)] font-semibold text-[var(--buky-neon)]" : "border-[var(--buky-line)] text-[var(--buky-muted)]"}`}>
+                  {p.name}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        <div className="border-t border-[var(--buky-line)] py-4">
+          <div className="flex items-center gap-4">
             <span className="flex h-[52px] w-[52px] shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--buky-neon)] text-[#050505]">
               {selfieUrl ? <img src={selfieUrl} alt="" className="h-full w-full object-cover" /> : <Camera size={22} />}
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block text-[17px] font-semibold">{selfie ? pt.fotos.trocarSelfie : pt.fotos.selfie}</span>
+              <span className="block text-[17px] font-semibold">{selfie ? pt.fotos.trocarSelfie : pt.fotos.suaFotoRosto}</span>
               <span className="block text-[13px] text-[var(--buky-muted)]">{pt.fotos.selfieSub}</span>
             </span>
-            <ChevronRight size={18} className="shrink-0 text-[var(--buky-muted)]" />
-          </button>
-          <button type="button" onClick={() => galRef.current?.click()} className="-mt-2 pb-3 pl-[68px] text-[13px] font-semibold text-[var(--buky-neon)]">
-            {pt.fotos.galeria}
-          </button>
+          </div>
+          {/* B10: tomar selfie o elegir de la galería, con el mismo peso visual. */}
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <button type="button" onClick={() => camRef.current?.click()} className="flex items-center justify-center gap-2 rounded-xl border border-[var(--buky-neon)] py-3 text-[15px] font-semibold text-[var(--buky-neon)]">
+              <Camera size={18} /> {pt.fotos.selfie}
+            </button>
+            <button type="button" onClick={() => galRef.current?.click()} className="flex items-center justify-center gap-2 rounded-xl border border-[var(--buky-neon)] py-3 text-[15px] font-semibold text-[var(--buky-neon)]">
+              <Images size={18} /> {pt.fotos.galeria}
+            </button>
+          </div>
         </div>
         <input ref={camRef} type="file" accept="image/*" capture="user" className="hidden" onChange={onFile} />
         <input ref={galRef} type="file" accept="image/*" className="hidden" onChange={onFile} />
@@ -259,6 +279,7 @@ export default function Fotos() {
         <div className="px-6 py-10 text-center">
           <p className="text-[16px] font-semibold">{pt.fotos.nenhuma}</p>
           <p className="mt-2 text-sm text-[var(--buky-muted)]">{pt.fotos.nenhumaDica}</p>
+          {photographerId && <button type="button" className="mt-3 text-sm font-semibold text-[var(--buky-neon)]" onClick={() => setPhotographerId(null)}>{pt.fotos.buscarTodos}</button>}
         </div>
       )}
 
@@ -274,6 +295,7 @@ export default function Fotos() {
               <p className="text-sm font-semibold text-[var(--buky-neon)]">{pt.fotos.encontradas(matches.length)}</p>
             )}
           </div>
+          {matches.some((m) => !isOwned(m.id)) && <p className="px-6 pb-3 text-[13px] text-[var(--buky-muted)]">{pt.fotos.amostraAviso}</p>}
           {selecting && <p className="px-6 pb-3 text-[13px] text-[var(--buky-muted)]">{pt.fotos.toqueParaEscolher}</p>}
           <div className="grid grid-cols-3 gap-[2px]">
             {pageSlice(matches, shown).map((m, i) => {
@@ -288,7 +310,7 @@ export default function Fotos() {
                   onClick={() => (selecting && !mine ? alternar(m.id) : setOpen(m))}
                   className="relative aspect-[3/4] overflow-hidden bg-[#1a1a1a]"
                 >
-                  <img src={m.image_url} alt="" loading="lazy" className={`h-full w-full object-cover ${selecting && mine ? "opacity-40" : ""}`} />
+                  {m.image_url ? <img src={m.image_url} alt="" loading="lazy" className={`h-full w-full object-cover ${selecting && mine ? "opacity-40" : ""}`} /> : <span className="flex h-full w-full items-center justify-center bg-[var(--buky-surface-2)] p-2 text-center text-[11px] text-[var(--buky-muted)]">{pt.fotos.previaPreparando}</span>}
                   {!mine && <span className="font-buky pointer-events-none absolute inset-0 flex items-center justify-center text-[15px] text-white/50">3BUK</span>}
                   {mine && <span className="absolute left-1.5 top-1.5 rounded-full bg-black/75 px-2 py-0.5 text-[11px] font-semibold text-[var(--buky-neon)]">{pt.fotos.sua}</span>}
                   {selecting && !mine && (
@@ -322,7 +344,7 @@ export default function Fotos() {
             </button>
           </div>
           <div className="relative mx-auto flex min-h-0 w-full max-w-[480px] flex-1 items-center justify-center px-4">
-            <img src={open.image_url} alt="" className="max-h-full max-w-full object-contain" />
+            {open.image_url ? <img src={open.image_url} alt="" className="max-h-full max-w-full object-contain" /> : <p className="text-sm text-[var(--buky-muted)]">{pt.fotos.previaPreparando}</p>}
             <span className="font-buky pointer-events-none absolute inset-0 flex items-center justify-center text-[40px] text-white/35">3BUK</span>
           </div>
           <div className="mx-auto w-full max-w-[480px] space-y-3 px-6 pb-[calc(env(safe-area-inset-bottom,0px)+24px)] pt-4">
@@ -458,6 +480,7 @@ export default function Fotos() {
               events={events}
               selectedKey={event?.key}
               onPick={(ev) => {
+                if (ev.key !== event?.key) setPhotographerId(null);
                 setEvent(ev);
                 setPickEvent(false);
               }}

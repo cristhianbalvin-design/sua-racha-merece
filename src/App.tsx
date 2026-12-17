@@ -13,6 +13,7 @@ import { getAuthRedirectFromLocation } from './lib/authRedirect';
 import { legacyRedirects } from './lib/legacyRedirects';
 import LocationDisclosure from "./features/buky/components/LocationDisclosure";
 import { NativeDeepLinks } from './features/buky/components/NativeDeepLinks';
+import { LiveRefresh } from './features/buky/components/LiveRefresh';
 import { parseLinkError } from "./lib/sponsorAccess";
 import { initializeMockData } from "./lib/mockApi";
 
@@ -188,6 +189,7 @@ const App = () => {
         <AuthProvider>
           <PushIdentity />
           <NativeDeepLinks />
+          <LiveRefresh />
           <Toaster />
           <Sonner />
           {!IS_NATIVE && <PWAInstallPrompt />}

@@ -14,7 +14,7 @@ function avisoIcon(type: string): LucideIcon {
   if (type === "event_creator_approved") return Check;
   if (type.startsWith("event_")) return CalendarDays;
   if (type.startsWith("premium_") || type.startsWith("wallet_")) return Wallet;
-  if (type.startsWith("buky_raffle_") || type.startsWith("buky_prize_")) return Gift;
+  if (type.startsWith("buky_raffle_") || type.startsWith("buky_prize_") || type === "buky_gift") return Gift;
   if (type.startsWith("buky_")) return Star;
   return Bell;
 }
@@ -23,6 +23,8 @@ export function avisoDestination(type: string): string | null {
   // event_org_*: avisos al organizador (SQL 67).
   if (type.startsWith("event_org_") || ["event_creator_approved", "event_approved", "event_rejected", "event_payout_paid"].includes(type)) return "/app/eventos/meus";
   if (type === "event_new_in_city") return "/app/eventos";
+  // buky_gift: regalo de Bukys del administrador (SQL 68).
+  if (type === "buky_gift") return "/app/bolsa";
   if (type.startsWith("event_")) return "/app/eventos?aba=inscricoes";
   if (["buky_raffle_won", "buky_raffle_substitute", "buky_prize_redeemed"].includes(type)) return "/app/campanhas?aba=resultados";
   return null;

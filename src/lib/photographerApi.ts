@@ -3,12 +3,13 @@
  * Regra: nunca selecionar a coluna `embedding` de event_photos — sempre lista explícita.
  */
 import { supabase } from '@/lib/supabase';
+import { withDisplayUrls } from '@/lib/photoDisplayUrl';
 import { normalizeStats, type PhotoStatus, type StatusCounts } from '@/lib/photoStatus';
 import { createEdgeUploader, type EdgeUploader } from '@/lib/upload/edgeUpload';
 import { interpretInviteError, type InviteErrorInfo } from '@/lib/photographerInvite';
 
 export const PHOTOGRAPHER_PHOTO_COLUMNS =
-  'id, image_url, created_at, city, event_date, status, sport_id, region_id, rejection_reason, reviewed_at';
+  'id, preview_url, created_at, city, event_date, status, sport_id, region_id, rejection_reason, reviewed_at';
 
 export interface PhotographerProfile {
   id: string;
@@ -79,7 +80,8 @@ export const apiGetMyPhotos = async (
   if (opts.status && opts.status !== 'all') query = query.eq('status', opts.status);
   const { data, error, count } = await query;
   if (error) throw error;
-  return { photos: (data ?? []) as PhotographerPhoto[], total: count ?? 0 };
+  const photos = await withDisplayUrls((data ?? []) as unknown as (Omit<PhotographerPhoto, 'image_url'> & { preview_url: string | null })[]);
+  return { photos: photos as PhotographerPhoto[], total: count ?? 0 };
 };
 
 /** Cidades já usadas nas fotos do próprio fotógrafo (para o datalist). */

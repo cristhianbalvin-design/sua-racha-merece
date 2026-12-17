@@ -8,7 +8,7 @@ vi.mock("@/lib/supabase", () => ({ supabase: { auth: { getSession: mocks.getSess
 vi.mock("@/lib/libraryApi", () => ({ apiRegisterDownload: vi.fn() }));
 import { FaceSearchError, getActiveFaceConsent, revokeFaceConsentAndHistory, saveFaceConsent, searchMyPhotos } from "./fotos";
 
-const event = { key: "k", regionId: "r", sportId: "s", date: "2026-01-01", city: null, title: "Evento", subtitle: "" };
+const event = { key: "k", regionId: "r", sportId: "s", date: "2026-01-01", city: null, title: "Evento", subtitle: "", cityVariants: [] as string[], photographers: [] as { id: string; name: string }[] };
 const selfie = new File(["foto"], "selfie.jpg", { type: "image/jpeg" });
 
 describe("búsqueda y consentimiento facial", () => {
@@ -28,6 +28,18 @@ describe("búsqueda y consentimiento facial", () => {
     const matches = [{ id: "1", image_url: "url", similarity: 0.9 }];
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ matches }), { status: 200 })));
     await expect(searchMyPhotos(selfie, event)).resolves.toEqual(matches);
+  });
+  it("envía el fotógrafo elegido y la ciudad solo si tiene una grafía", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ matches: [] }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    await searchMyPhotos(selfie, { ...event, cityVariants: ["Niterói"] }, "p1");
+    let body = fetchMock.mock.calls[0][1].body as FormData;
+    expect(body.get("filter_photographer_id")).toBe("p1");
+    expect(body.get("filter_city")).toBe("Niterói");
+    await searchMyPhotos(selfie, { ...event, cityVariants: ["Niteroi", "Niterói"] });
+    body = fetchMock.mock.calls[1][1].body as FormData;
+    expect(body.get("filter_photographer_id")).toBeNull();
+    expect(body.get("filter_city")).toBeNull();
   });
   it("consulta la versión activa y propaga errores", async () => {
     const limit = vi.fn().mockResolvedValue({ data: [{ id: "1" }], error: null });

@@ -133,18 +133,25 @@ serve(async (req) => {
       const regionIds = [...new Set(enrichedMatches.map(m => m.region_id).filter(Boolean))];
       const sportIds = [...new Set(enrichedMatches.map(m => m.sport_id).filter(Boolean))];
       const photographerIds = [...new Set(enrichedMatches.map(m => m.photographer_id).filter(Boolean))];
+      const photoIds = enrichedMatches.map(m => m.id);
 
       const [
         { data: campaigns },
         { data: regions },
         { data: sports },
-        { data: photographers }
+        { data: photographers },
+        { data: previews },
+        { data: owned }
       ] = await Promise.all([
         campaignIds.length ? supabaseAdmin.from('campaigns').select('id, name').in('id', campaignIds) : Promise.resolve({ data: [] }),
         regionIds.length ? supabaseAdmin.from('regions').select('id, name').in('id', regionIds) : Promise.resolve({ data: [] }),
         sportIds.length ? supabaseAdmin.from('sports').select('id, name').in('id', sportIds) : Promise.resolve({ data: [] }),
-        photographerIds.length ? supabaseAdmin.from('photographers').select('id, name, photo_url').in('id', photographerIds) : Promise.resolve({ data: [] })
+        photographerIds.length ? supabaseAdmin.from('photographers').select('id, name, photo_url').in('id', photographerIds) : Promise.resolve({ data: [] }),
+        supabaseAdmin.from('event_photos').select('id, preview_url').in('id', photoIds),
+        supabaseAdmin.from('photo_downloads').select('event_photo_id').eq('user_id', user.id).in('event_photo_id', photoIds)
       ]);
+      const previewMap = new Map((previews || []).map(p => [p.id, p.preview_url]));
+      const ownedSet = new Set((owned || []).map(o => o.event_photo_id));
 
       const campaignMap = new Map((campaigns || []).map(c => [c.id, c.name]));
       const regionMap = new Map((regions || []).map(r => [r.id, r.name]));
@@ -168,8 +175,15 @@ serve(async (req) => {
 
         const photographer = photographerMap.get(m.photographer_id);
 
+        // Vista previa con marca de agua (SQL 70): el original solo va para fotos que ya son del atleta.
+        // La URL original de las demás llega por check_and_register_download al comprar o usar la cortesía.
+        const preview_url = previewMap.get(m.id) ?? null;
+        const image_url = ownedSet.has(m.id) ? m.image_url : preview_url;
         return {
           ...m,
+          image_url,
+          preview_url,
+          owned: ownedSet.has(m.id),
           event_label,
           photographer_name: photographer?.name || null,
           photographer_photo_url: photographer?.photo_url || null

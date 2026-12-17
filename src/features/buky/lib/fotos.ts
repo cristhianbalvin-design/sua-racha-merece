@@ -16,7 +16,11 @@ export interface FilterRow {
   sport_name?: string | null;
   event_date?: string | null;
   city_name?: string | null;
+  photographer_id?: string | null;
+  photographer_name?: string | null;
 }
+
+export interface FotoPhotographer { id: string; name: string }
 
 export interface FotoEvent {
   key: string;
@@ -26,11 +30,18 @@ export interface FotoEvent {
   city: string | null;
   title: string; // "Corrida de rua · Niterói"
   subtitle: string; // "19/10/2026 · Río de Janeiro"
+  /** Grafías de la ciudad agrupadas en este evento (por ejemplo "Niteroi" y "Niterói"). */
+  cityVariants: string[];
+  /** B10: fotógrafos visibles con fotos publicadas en este evento. */
+  photographers: FotoPhotographer[];
 }
 
 export interface FotoMatch {
   id: string;
-  image_url: string;
+  /** Vista previa con marca de agua, o el original si la foto ya es del atleta (SQL 70). Puede faltar mientras se genera. */
+  image_url: string | null;
+  preview_url?: string | null;
+  owned?: boolean;
   similarity: number;
   event_label?: string;
   photographer_name?: string | null;
@@ -41,25 +52,68 @@ const fmtDay = (d: string) => {
   return `${day}/${m}/${y}`;
 };
 
+/** Clave de ciudad sin acentos ni mayúsculas: "Niteroi" y "Niterói" son el mismo evento. */
+const cityKey = (c: string | null) => (c ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+
+const hasAccent = (c: string) => c.normalize("NFD") !== c;
+
 /** Un evento = deporte + región + fecha + ciudad. Los más recientes primero. */
 export function buildEvents(rows: FilterRow[]): FotoEvent[] {
   const out = new Map<string, FotoEvent>();
   for (const r of rows) {
     if (!r.region_id || !r.sport_id || !r.event_date) continue;
     const city = r.city_name?.trim() || null;
-    const key = [r.region_id, r.sport_id, r.event_date, city ?? ""].join("|");
-    if (out.has(key)) continue;
-    out.set(key, {
-      key,
-      regionId: r.region_id,
-      sportId: r.sport_id,
-      date: r.event_date,
-      city,
-      title: [r.sport_name, city].filter(Boolean).join(" · "),
-      subtitle: [fmtDay(r.event_date), r.region_name].filter(Boolean).join(" · "),
-    });
+    const key = [r.region_id, r.sport_id, r.event_date, cityKey(city)].join("|");
+    let ev = out.get(key);
+    if (!ev) {
+      ev = {
+        key,
+        regionId: r.region_id,
+        sportId: r.sport_id,
+        date: r.event_date,
+        city,
+        title: [r.sport_name, city].filter(Boolean).join(" · "),
+        subtitle: [fmtDay(r.event_date), r.region_name].filter(Boolean).join(" · "),
+        cityVariants: [],
+        photographers: [],
+      };
+      out.set(key, ev);
+    } else if (city && ev.city && city !== ev.city && hasAccent(city) && !hasAccent(ev.city)) {
+      // Se muestra la grafía con acento ("Niterói") cuando hay varias.
+      ev.city = city;
+      ev.title = [r.sport_name, city].filter(Boolean).join(" · ");
+    }
+    if (city && !ev.cityVariants.includes(city)) ev.cityVariants.push(city);
+    if (r.photographer_id && r.photographer_name && !ev.photographers.some((p) => p.id === r.photographer_id)) {
+      ev.photographers.push({ id: r.photographer_id, name: r.photographer_name });
+    }
   }
+  for (const ev of out.values()) ev.photographers.sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
   return [...out.values()].sort((a, b) => b.date.localeCompare(a.date) || a.title.localeCompare(b.title));
+}
+
+/**
+ * B10: la selfie se envía derecha y en un tamaño razonable. Las fotos del iPhone llegan con la
+ * orientación en EXIF (y a veces en HEIC); al redibujarlas en un canvas se corrige el giro, que
+ * hacía fallar la primera búsqueda. Si el navegador no puede, se envía el archivo original.
+ */
+export async function prepareSelfie(file: File, maxSide = 1600): Promise<File> {
+  try {
+    if (typeof createImageBitmap !== "function" || typeof document === "undefined") return file;
+    const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
+    const scale = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
+    const w = Math.round(bmp.width * scale), h = Math.round(bmp.height * scale);
+    const canvas = document.createElement("canvas");
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return file;
+    ctx.drawImage(bmp, 0, 0, w, h);
+    bmp.close?.();
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.9));
+    return blob ? new File([blob], "selfie.jpg", { type: "image/jpeg" }) : file;
+  } catch {
+    return file;
+  }
 }
 
 export async function listFotoEvents(): Promise<FotoEvent[]> {
@@ -98,16 +152,18 @@ export async function revokeFaceConsentAndHistory(): Promise<void> {
   if (error) throw error;
 }
 
-export async function searchMyPhotos(selfie: File, ev: FotoEvent): Promise<FotoMatch[]> {
+export async function searchMyPhotos(selfie: File, ev: FotoEvent, photographerId?: string | null): Promise<FotoMatch[]> {
   const { data: s } = await supabase.auth.getSession();
   const token = s.session?.access_token;
   if (!token) throw new Error("Faça login para buscar suas fotos.");
   const form = new FormData();
-  form.append("file", selfie);
+  form.append("file", await prepareSelfie(selfie));
   form.append("filter_region_id", ev.regionId);
   form.append("filter_sport_id", ev.sportId);
   form.append("filter_event_date", ev.date);
-  if (ev.city) form.append("filter_city", ev.city);
+  // Con varias grafías de la ciudad se busca en todo el evento (estado + deporte + fecha).
+  if (ev.cityVariants?.length === 1) form.append("filter_city", ev.cityVariants[0]);
+  if (photographerId) form.append("filter_photographer_id", photographerId);
   const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/match-face`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}` },
@@ -158,7 +214,7 @@ export function saveErrorMessage(e: unknown): string {
  * Registra la descarga y guarda la foto. Usa la cortesía si queda; si no, devuelve `purchase`.
  * Devuelve ok solo cuando la foto ya se guardó; si el guardado falla, lanza SavePhotoError.
  */
-export async function downloadPhoto(m: Pick<FotoMatch, "id" | "image_url">, confirm = false): Promise<DownloadResult> {
+export async function downloadPhoto(m: Pick<FotoMatch, "id" | "image_url" | "preview_url">, confirm = false): Promise<DownloadResult> {
   const perm = await apiRegisterDownload(m.id, confirm);
   if (!perm.allowed) {
     if (perm.reason === "purchase_required" || perm.reason === "insufficient_balance") {
@@ -174,7 +230,10 @@ export async function downloadPhoto(m: Pick<FotoMatch, "id" | "image_url">, conf
     if (perm.reason === "cpf_required") return { ok: false, cpfRequired: true };
     return { ok: false, message: blockedMessage(perm) ?? "Não foi possível liberar o download." };
   }
-  await savePhoto(m.image_url, m.id);
+  // La URL original llega con el permiso de descarga; la de la búsqueda es solo la vista previa.
+  const url = perm.imageUrl ?? (m.preview_url ? null : m.image_url);
+  if (!url) return { ok: false, message: "Não foi possível obter a foto original. Tente novamente." };
+  await savePhoto(url, m.id);
   return { ok: true };
 }
 

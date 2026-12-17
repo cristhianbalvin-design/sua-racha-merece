@@ -19,10 +19,10 @@ vi.mock("@/lib/photoPurchaseApi", async (original) => ({
   apiGetOwnedPhotoIds: async () => new Set(m.owned), apiCreatePhotoCheckout: m.checkout, apiCreatePhotoLink: m.link,
 }));
 vi.mock("../components/ui", async (original) => ({ ...(await original<typeof import("../components/ui")>()), ScreenHeader: () => null }));
-vi.mock("../components/EventCalendar", () => ({ default: ({ onPick }: { onPick: (e: unknown) => void }) => <button type="button" onClick={() => onPick({ key: "e", title: "Corrida" })}>evento-1</button> }));
+vi.mock("../components/EventCalendar", () => ({ default: ({ onPick }: { onPick: (e: unknown) => void }) => <button type="button" onClick={() => onPick({ key: "e", title: "Corrida", cityVariants: [], photographers: [] })}>evento-1</button> }));
 vi.mock("../lib/fotos", async (original) => ({
   ...(await original<typeof import("../lib/fotos")>()),
-  listFotoEvents: async () => [{ key: "e", title: "Corrida" }], getActiveFaceConsent: async () => true, downloadPhoto: m.download,
+  listFotoEvents: async () => [{ key: "e", title: "Corrida", cityVariants: [], photographers: [] }], getActiveFaceConsent: async () => true, downloadPhoto: m.download,
   searchMyPhotos: async () => [{ id: "p1", image_url: "https://x/1.jpg" }, { id: "p2", image_url: "https://x/2.jpg" }, { id: "p3", image_url: "https://x/3.jpg" }],
 }));
 import Fotos from "./Fotos";

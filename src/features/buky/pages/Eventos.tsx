@@ -89,9 +89,11 @@ function CreatorRequestSheet({ open, onClose }: { open: boolean; onClose: () => 
   };
   return <Sheet open={open} onClose={onClose} label="Quero organizar eventos">
     <h2 className="font-buky text-[28px]">Organize eventos</h2>
-    <p className="mt-2 text-sm text-[var(--buky-muted)]">Para treinadores, líderes de grupo e fotógrafos. A equipe 3buk analisa o pedido.</p>
+    <p className="mt-2 text-sm text-[var(--buky-muted)]">Este é o pedido para poder organizar eventos. Depois de aprovado, você cria cada evento em "Organizar um evento". A equipe 3buk analisa o pedido.</p>
     <form onSubmit={(e) => void submit(e)} className="mt-4 space-y-3">
       <Segmented<CreatorKind> label="Tipo" value={kind} onChange={setKind} options={[{ value: "leader", label: "Líder" }, { value: "photographer", label: "Fotógrafo" }]} />
+      {/* B14: descripción corta de cada rol. */}
+      <p className="text-sm text-[var(--buky-muted)]" aria-live="polite">{kind === "leader" ? "Líder: pessoa que organiza um evento ou encontro, como um treino em grupo, uma corrida ou uma reunião." : "Fotógrafo: tira e envia as fotos dos eventos para os atletas encontrarem."}</p>
       <label className="block text-sm font-semibold text-[var(--buky-muted)]">Nome público<input className={input} value={name} onChange={(e) => setName(e.target.value)} minLength={2} maxLength={80} required /></label>
       <label className="block text-sm font-semibold text-[var(--buky-muted)]">Mensagem (opcional)<textarea className={input} rows={2} value={message} onChange={(e) => setMessage(e.target.value)} maxLength={500} /></label>
       <button type="submit" className="buky-btn" disabled={request.isPending}>Enviar pedido</button>

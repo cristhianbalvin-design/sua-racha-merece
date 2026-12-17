@@ -111,3 +111,23 @@
     outline-offset: -1px;
   }
 }
+
+/*
+ * B08 (informe 15/12): en iPhone la app quedaba con zoom. iOS agranda la pantalla al tocar un
+ * campo con letra menor a 16 px y con el doble toque sobre botones (por ejemplo, la estrella).
+ * Solo en Safari/WebView de iOS; fuera de las capas de Tailwind para que gane a text-sm/text-xs.
+ */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+a, button, [role="button"], input, select, textarea, label {
+  touch-action: manipulation;
+}
+@supports (-webkit-touch-callout: none) {
+  input:not(.text-lg):not(.text-xl):not(.text-5xl),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}

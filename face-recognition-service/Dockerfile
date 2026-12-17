@@ -25,7 +25,7 @@ COPY download_model.py .
 RUN python download_model.py
 
 # Copy application code
-COPY main.py .
+COPY main.py watermark.py ./
 
 EXPOSE 8000
 
