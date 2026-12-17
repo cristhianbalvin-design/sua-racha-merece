@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { CalendarDays, ChevronLeft, ChevronRight, Plus, Wallet, X } from "lucide-react";
 import { toast } from "sonner";
 import { brl } from "@/lib/walletApi";
-import { ErrorBox, Sheet, Spinner } from "../components/ui";
+import { ErrorBox, Spinner } from "../components/ui";
 import CityPicker from "../components/CityPicker";
 import type { City } from "../lib/api";
 import { useAllCities } from "../lib/hooks";
-import { centsFromBrl, computeEventTimes, errorCode, eventErrorMessage, eventTimesProblem, localZoneIfDifferent, toLocalInput, useCreatorEventActions, useMyCreatorEvents, type CreatorEvent, type EventStatus, type EventTimes, type SaveEventInput } from "../events/eventsApi";
+import { centsFromBrl, computeEventTimes, errorCode, eventErrorMessage, eventTimesProblem, isLiveEvent, localZoneIfDifferent, toLocalInput, useCreatorEventActions, useMyCreatorEvents, type CreatorEvent, type EventStatus, type EventTimes, type SaveEventInput } from "../events/eventsApi";
 import { Chip, DateBlock, dateParts, type ChipTone } from "../events/eventUi";
 import CreatorPayments from "../events/CreatorPayments";
+import CancelEventSheet from "../events/CancelEventSheet";
+import EventParticipants from "../events/EventParticipants";
 
 const DURATIONS = [60, 120, 180];
 const LEADS = [12, 24, 48];
@@ -40,24 +42,30 @@ function Choice({ options, value, onChange, label }: { options: { value: string;
       className={`h-11 flex-1 rounded-full border text-sm ${o.value === value ? "border-[var(--buky-neon)] bg-[var(--buky-neon)] font-bold text-black" : "border-[var(--buky-line)] bg-[var(--buky-surface)] font-semibold"}`}>{o.label}</button>
   ))}</div>;
 }
-const input = "mt-1.5 block h-[52px] w-full rounded-[14px] border border-[var(--buky-line)] bg-[var(--buky-surface)] px-3.5 text-[15px] text-white";
+const input = "mt-1.5 block h-[52px] w-full rounded-[14px] border border-[var(--buky-line)] bg-[var(--buky-surface)] px-3.5 text-[15px] text-white disabled:opacity-50";
 function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
   return <label className="block text-[13px] font-semibold text-[var(--buky-muted)]">{label}{children}{hint && <span className="mt-1 block text-xs font-normal text-[var(--buky-faint)]">{hint}</span>}</label>;
 }
 
 function EventForm({ event, onClose }: { event: CreatorEvent | null; onClose: () => void }) {
-  const [form, setForm] = useState<Form>(() => initialForm(event));
+  const [original] = useState<Form>(() => initialForm(event));
+  const [form, setForm] = useState<Form>(original);
+  const [live] = useState(event?.status === "published" ? event : null);
   const [step, setStep] = useState(1);
   const [city, setCity] = useState<City | null>(null);
   const cities = useAllCities(!!event?.city_code);
-  const { save, submit } = useCreatorEventActions();
+  const { save, submit, update } = useCreatorEventActions();
   useEffect(() => {
     if (!city && event?.city_code && cities.data) setCity(cities.data.find((c) => String(c.code) === String(event.city_code)) ?? null);
   }, [cities.data, event?.city_code]); // eslint-disable-line react-hooks/exhaustive-deps
   const change = (key: keyof Form) => (value: string) => setForm((prev) => ({ ...prev, [key]: value }));
   const minutes = form.duration === "custom" ? num(form.customHours) * 60 : Number(form.duration);
   const lead = form.lead === "custom" ? num(form.customLead) : Number(form.lead);
-  const times = useMemo(() => computeEventTimes({ date: form.date, time: form.time, durationMinutes: minutes, noticeHoursBefore: lead }), [form.date, form.time, minutes, lead]);
+  // Publicado y con las fechas sin tocar: se conservan exactas (corregir un texto no exige las 2 horas).
+  const sameTimes = !!live && (["date", "time", "duration", "customHours", "lead", "customLead"] as const).every((k) => form[k] === original[k]);
+  const times = useMemo<EventTimes | { error: string }>(() => sameTimes && live
+    ? { startsAt: live.starts_at, endsAt: live.ends_at, noticeClosesAt: live.notice_closes_at }
+    : computeEventTimes({ date: form.date, time: form.time, durationMinutes: minutes, noticeHoursBefore: lead }), [sameTimes, live, form.date, form.time, minutes, lead]);
   const zone = localZoneIfDifferent();
   const today = toLocalInput(new Date().toISOString()).slice(0, 10);
 
@@ -67,6 +75,8 @@ function EventForm({ event, onClose }: { event: CreatorEvent | null; onClose: ()
     const price = centsFromBrl(form.price || "0"), people = Number(form.people), minimum = Number(form.minimum);
     if (price === null || price > 10000000) return "invalid_price";
     if (!/^\d+$/.test(form.people) || people < 1 || people > 100000) return "invalid_people";
+    if (live && people < (event?.participants ?? 0)) return "people_below_joined";
+    if (live && people < live.min_participants) return "people_below_min";
     if (!/^\d+$/.test(form.minimum) || minimum < 1 || minimum > people) return "invalid_min";
     return null;
   };
@@ -74,6 +84,14 @@ function EventForm({ event, onClose }: { event: CreatorEvent | null; onClose: ()
   const finish = async (send: boolean) => {
     for (const n of [1, 2, 3]) { const e = stepError(n); if (e) { setStep(n); toast.error(eventErrorMessage(e)); return; } }
     const t = times as EventTimes;
+    if (live) {
+      try {
+        const { notified } = await update.mutateAsync({ event: live.id, description: form.description.trim() || null, location: form.location.trim() || null, startsAt: t.startsAt, endsAt: t.endsAt, noticeClosesAt: t.noticeClosesAt, peopleRequested: Number(form.people) });
+        toast.success(notified === 0 ? "Alterações salvas." : notified === 1 ? "Alterações salvas. 1 inscrito foi avisado." : `Alterações salvas. ${notified} inscritos foram avisados.`);
+        onClose();
+      } catch (error) { toast.error(eventErrorMessage(errorCode(error))); }
+      return;
+    }
     const payload: SaveEventInput = { event: event?.id ?? null, title: form.title.trim(), description: form.description.trim() || null, location: form.location.trim() || null, cityCode: city ? String(city.code) : null, startsAt: t.startsAt, endsAt: t.endsAt, noticeClosesAt: t.noticeClosesAt, priceCents: centsFromBrl(form.price || "0") as number, peopleRequested: Number(form.people), minParticipants: Number(form.minimum) };
     try {
       const saved = await save.mutateAsync(payload);
@@ -81,7 +99,7 @@ function EventForm({ event, onClose }: { event: CreatorEvent | null; onClose: ()
       onClose();
     } catch (error) { toast.error(eventErrorMessage(errorCode(error))); }
   };
-  const busy = save.isPending || submit.isPending;
+  const busy = save.isPending || submit.isPending || update.isPending;
   const s = "error" in times ? null : { start: dateParts(times.startsAt), end: dateParts(times.endsAt), notice: dateParts(times.noticeClosesAt) };
   const localStart = !("error" in times) && zone ? new Intl.DateTimeFormat("pt-BR", { timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(times.startsAt)) : null;
 
@@ -94,10 +112,12 @@ function EventForm({ event, onClose }: { event: CreatorEvent | null; onClose: ()
 
     {step === 1 && <section className="mt-6 space-y-4">
       <h1 className="font-buky text-[38px]">{event ? "Editar evento" : "Novo evento"}</h1>
-      <Field label="Nome do evento"><input className={input} value={form.title} onChange={(e) => change("title")(e.target.value)} maxLength={120} placeholder="Ex.: Treino coletivo na orla" /></Field>
+      {live && <p className="rounded-xl bg-[var(--buky-surface)] p-3 text-[13px] text-[var(--buky-muted)]">O evento continua publicado. Nome, cidade, preço e mínimo não mudam depois da aprovação. Quem já se inscreveu é avisado se você mudar a data, o local ou a descrição.</p>}
+      <Field label="Nome do evento"><input className={input} disabled={!!live} value={form.title} onChange={(e) => change("title")(e.target.value)} maxLength={120} placeholder="Ex.: Treino coletivo na orla" /></Field>
       <Field label="Descrição (opcional)"><textarea className={`${input} h-24 py-3`} value={form.description} onChange={(e) => change("description")(e.target.value)} /></Field>
       <Field label="Local"><input className={input} value={form.location} onChange={(e) => change("location")(e.target.value)} placeholder="Ex.: Praia de Icaraí, posto 5" /></Field>
-      <div><CityPicker value={city} onChange={setCity} /><p className="mt-1 text-xs text-[var(--buky-faint)]">Opcional. Ajuda quem está perto a encontrar o evento.</p></div>
+      {live ? city && <Field label="Cidade"><input className={input} disabled value={city.name} readOnly /></Field>
+        : <div><CityPicker value={city} onChange={setCity} /><p className="mt-1 text-xs text-[var(--buky-faint)]">Opcional. Ajuda quem está perto a encontrar o evento.</p></div>}
     </section>}
 
     {step === 2 && <section className="mt-6 space-y-4">
@@ -121,10 +141,10 @@ function EventForm({ event, onClose }: { event: CreatorEvent | null; onClose: ()
 
     {step === 3 && <section className="mt-6 space-y-4">
       <h1 className="font-buky text-[38px]">Preço e vagas</h1>
-      <Field label="Preço por pessoa (R$)" hint="Deixe 0,00 para um evento grátis."><input className={input} inputMode="decimal" value={form.price} onChange={(e) => change("price")(e.target.value)} placeholder="0,00" /></Field>
+      <Field label="Preço por pessoa (R$)" hint={live ? undefined : "Deixe 0,00 para um evento grátis."}><input className={input} disabled={!!live} inputMode="decimal" value={form.price} onChange={(e) => change("price")(e.target.value)} placeholder="0,00" /></Field>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Vagas"><input className={input} inputMode="numeric" value={form.people} onChange={(e) => change("people")(e.target.value)} placeholder="Ex.: 20" /></Field>
-        <Field label="Mínimo para acontecer"><input className={input} inputMode="numeric" value={form.minimum} onChange={(e) => change("minimum")(e.target.value)} /></Field>
+        <Field label="Vagas" hint={live && event?.participants ? `${event.participants} já inscrito${event.participants === 1 ? "" : "s"}` : undefined}><input className={input} inputMode="numeric" value={form.people} onChange={(e) => change("people")(e.target.value)} placeholder="Ex.: 20" /></Field>
+        <Field label="Mínimo para acontecer"><input className={input} disabled={!!live} inputMode="numeric" value={form.minimum} onChange={(e) => change("minimum")(e.target.value)} /></Field>
       </div>
       <p className="text-xs text-[var(--buky-muted)]">Se o mínimo não for atingido até o fechamento das inscrições, o evento é cancelado e todos recebem o valor de volta.</p>
     </section>}
@@ -132,9 +152,9 @@ function EventForm({ event, onClose }: { event: CreatorEvent | null; onClose: ()
     <div className="mt-8 flex gap-2.5">
       {step > 1 && <button type="button" className="buky-btn buky-btn-ghost !w-[110px] !text-[15px] !normal-case !not-italic" onClick={() => setStep(step - 1)}>Voltar</button>}
       {step < 3 ? <button type="button" className="buky-btn flex-1" onClick={next}>Continuar</button>
-        : <button type="button" className="buky-btn flex-1" disabled={busy} onClick={() => void finish(true)}>Enviar para aprovação</button>}
+        : <button type="button" className="buky-btn flex-1" disabled={busy} onClick={() => void finish(true)}>{live ? "Salvar alterações" : "Enviar para aprovação"}</button>}
     </div>
-    {step === 3 && <button type="button" disabled={busy} onClick={() => void finish(false)} className="mt-2 h-11 w-full text-sm font-semibold text-[var(--buky-muted)]">Salvar como rascunho</button>}
+    {step === 3 && !live && <button type="button" disabled={busy} onClick={() => void finish(false)} className="mt-2 h-11 w-full text-sm font-semibold text-[var(--buky-muted)]">Salvar como rascunho</button>}
   </main>;
 }
 
@@ -142,6 +162,9 @@ function EventCard({ event, onEdit, onCancel, onSubmit, busy }: { event: Creator
   const chip = statusChip[event.status];
   const d = dateParts(event.starts_at);
   const editable = event.status === "draft" || event.status === "rejected";
+  const live = isLiveEvent(event);
+  const hasList = (event.status === "published" || event.status === "closed_ok") && event.participants > 0;
+  const [showList, setShowList] = useState(false);
   const problem = editable ? eventTimesProblem(event) : null;
   return <article className="rounded-[20px] border border-[var(--buky-line)] bg-[var(--buky-surface)] p-3.5">
     <div className="flex gap-3.5">
@@ -153,9 +176,13 @@ function EventCard({ event, onEdit, onCancel, onSubmit, busy }: { event: Creator
     </div>
     {event.status === "rejected" && <p className="mt-3 rounded-xl bg-red-500/10 p-3 text-[13px] text-red-300">Motivo: {event.reject_reason || "não informado"}</p>}
     {problem && <p className="mt-3 rounded-xl bg-red-500/10 p-3 text-[13px] text-red-300">{eventErrorMessage(problem)} Edite as datas antes de enviar.</p>}
-    {(editable || event.status === "pending" || event.status === "published") && <div className="mt-3 flex flex-wrap items-center gap-2">
+    {hasList && <div className="mt-3 border-t border-[var(--buky-line)] pt-1">
+      <button type="button" aria-expanded={showList} onClick={() => setShowList(!showList)} className="flex h-11 w-full items-center justify-between text-sm font-semibold">Participantes ({event.participants})<ChevronRight size={18} aria-hidden="true" className={`text-[var(--buky-muted)] transition ${showList ? "rotate-90" : ""}`} /></button>
+      {showList && <EventParticipants eventId={event.id} />}
+    </div>}
+    {(editable || event.status === "pending" || live) && <div className="mt-3 flex flex-wrap items-center gap-2">
       {event.status === "draft" && !problem && <button type="button" disabled={busy} onClick={onSubmit} className="h-11 flex-1 rounded-full bg-[var(--buky-neon)] text-sm font-bold text-black disabled:opacity-50">Enviar para aprovação</button>}
-      {editable && <button type="button" onClick={onEdit} className={`h-11 rounded-full text-sm font-bold ${problem || event.status === "rejected" ? "flex-1 bg-[var(--buky-neon)] text-black" : "border border-[var(--buky-line)] px-5"}`}>Editar</button>}
+      {(editable || live) && <button type="button" onClick={onEdit} className={`h-11 rounded-full text-sm font-bold ${problem || event.status === "rejected" ? "flex-1 bg-[var(--buky-neon)] text-black" : "border border-[var(--buky-line)] px-5"}`}>Editar</button>}
       <button type="button" disabled={busy} onClick={onCancel} className="h-11 px-3 text-sm font-semibold text-[var(--buky-muted)] disabled:opacity-50">Cancelar evento</button>
     </div>}
   </article>;
@@ -166,13 +193,18 @@ export default function MeusEventos() {
   const actions = useCreatorEventActions();
   const [editing, setEditing] = useState<CreatorEvent | null | undefined>(undefined);
   const [cancelling, setCancelling] = useState<CreatorEvent | null>(null);
-  const busy = actions.submit.isPending || actions.cancel.isPending;
+  const busy = actions.submit.isPending;
+  // «Editar evento» desde el detalle llega como ?editar=<id>.
+  const [params, setParams] = useSearchParams();
+  const toEdit = params.get("editar");
+  useEffect(() => {
+    if (!toEdit || !query.data) return;
+    const found = query.data.find((e) => e.id === toEdit);
+    if (found && isLiveEvent(found)) setEditing(found); else toast.error(eventErrorMessage("event_locked"));
+    setParams({}, { replace: true });
+  }, [toEdit, query.data, setParams]);
   const submit = async (event: CreatorEvent) => {
     try { await actions.submit.mutateAsync(event.id); toast.success("Evento enviado para aprovação."); } catch (error) { toast.error(eventErrorMessage(errorCode(error))); }
-  };
-  const cancel = async () => {
-    if (!cancelling) return;
-    try { await actions.cancel.mutateAsync(cancelling.id); toast.success("Evento cancelado."); setCancelling(null); } catch (error) { toast.error(eventErrorMessage(errorCode(error))); }
   };
   if (editing !== undefined) return <EventForm key={editing?.id ?? "new"} event={editing} onClose={() => setEditing(undefined)} />;
   const active = query.data?.filter((e) => ["draft", "pending", "published", "rejected"].includes(e.status)) ?? [];
@@ -190,11 +222,6 @@ export default function MeusEventos() {
       <summary className="flex cursor-pointer list-none items-center justify-between text-[15px] font-semibold"><span className="flex items-center gap-2.5"><Wallet size={18} className="text-[var(--buky-neon)]" />Pagamentos e chave Pix</span><ChevronRight size={18} className="text-[var(--buky-muted)] transition group-open:rotate-90" /></summary>
       <div className="mt-4"><CreatorPayments /></div>
     </details>
-    <Sheet open={!!cancelling} onClose={() => setCancelling(null)} label="Cancelar evento">
-      <h2 className="font-buky text-[28px]">Cancelar evento?</h2>
-      <p className="mt-3 text-sm text-[var(--buky-muted)]">{cancelling?.status === "published" ? "Todos os inscritos recebem o valor de volta no saldo." : "O evento não será publicado."}</p>
-      <button type="button" className="buky-btn mt-5" disabled={busy} onClick={() => void cancel()}>Cancelar evento</button>
-      <button type="button" className="mt-2 h-11 w-full text-sm font-semibold text-[var(--buky-muted)]" onClick={() => setCancelling(null)}>Voltar</button>
-    </Sheet>
+    <CancelEventSheet event={cancelling} onClose={() => setCancelling(null)} />
   </main>;
 }

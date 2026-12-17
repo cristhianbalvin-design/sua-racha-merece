@@ -14,6 +14,12 @@ describe("navegação dos avisos", () => {
   it.each([
     ["event_creator_approved", "/app/eventos/meus"],
     ["event_joined", "/app/eventos?aba=inscricoes"],
+    ["event_updated", "/app/eventos?aba=inscricoes"],
+    ["event_org_joined", "/app/eventos/meus"],
+    ["event_org_left", "/app/eventos/meus"],
+    ["event_org_closed_ok", "/app/eventos/meus"],
+    ["event_org_closed_failed", "/app/eventos/meus"],
+    ["event_org_cancelled", "/app/eventos/meus"],
     ["event_new_in_city", "/app/eventos"],
     ["buky_raffle_won", "/app/campanhas?aba=resultados"],
   ])("abre o destino de %s após marcar como lido", async (type, destination) => {
