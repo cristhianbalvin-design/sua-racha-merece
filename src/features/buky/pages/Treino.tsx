@@ -6,6 +6,7 @@ import mascoteMini from "../assets/buky-mascote-mini.webp";
 import { pt } from "../i18n";
 import BukyMap from "../components/BukyMap";
 import CouponList from "../components/CouponList";
+import PartnersSection from "../components/PartnersSection";
 import { Sheet, Spinner } from "../components/ui";
 import { getSettings } from "../lib/api";
 import { useBukyProfile, useCouponsHere } from "../lib/hooks";
@@ -208,6 +209,8 @@ export default function Treino() {
 
         <div className="mt-8">
           <CouponList coupons={coupons} away={away} />
+          <h2 className="font-buky mb-4 mt-2 text-[24px] leading-none">{pt.parceiros.titulo}</h2>
+          <PartnersSection />
         </div>
       </div>
 

@@ -86,6 +86,8 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>A câmera é usada para gravar o vídeo do Patrocínio 3buk dentro do app.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>O 3BUK salva na sua galeria as fotos que você baixa.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>O microfone grava o áudio do vídeo do Patrocínio 3buk.</string>
 </dict>

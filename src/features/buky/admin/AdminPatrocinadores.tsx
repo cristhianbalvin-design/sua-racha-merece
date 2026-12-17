@@ -4,7 +4,8 @@ import { Plus, Save } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
 import { listSponsors, saveSponsor, type Sponsor } from "./adminApi";
-import { Badge, btnGhost, btnPrimary, card, Field, inputCls } from "./ui";
+import { useAllCities } from "../lib/hooks";
+import { AdminCityPicker, Badge, btnGhost, btnPrimary, card, Field, inputCls } from "./ui";
 import { emailValid, instagramLink, mapsLink, mapsValid, phoneValid, whatsappLink } from "../lib/sponsorContact";
 
 export default function AdminPatrocinadores() {
@@ -15,11 +16,16 @@ export default function AdminPatrocinadores() {
   });
   const [team, setTeam] = useState<Sponsor | null>(null);
   const [edit, setEdit] = useState<Partial<Sponsor> | null>(null);
+  const [physical, setPhysical] = useState(false);
+  const cities = useAllCities();
+  const city = cities.data?.find((c) => c.code === edit?.city_code) ?? null;
+  const openEdit = (s: Partial<Sponsor>) => { setEdit(s); setPhysical(s.city_code != null); };
   const [shown, setShown] = useState(25);
 
   const save = async () => {
     if (!edit?.name || edit.name.trim().length < 2)
       return toast.error("Informe o nome.");
+    if (physical && !edit.city_code) return toast.error("Parceiro físico: escolha a cidade.");
     if (edit.whatsapp && !phoneValid(edit.whatsapp)) return toast.error("WhatsApp: use 8 a 15 dígitos, com + opcional.");
     if (edit.phone && !phoneValid(edit.phone)) return toast.error("Telefone: use 8 a 15 dígitos, com + opcional.");
     if (edit.contact_email && !emailValid(edit.contact_email)) return toast.error("Informe um e-mail válido.");
@@ -29,6 +35,7 @@ export default function AdminPatrocinadores() {
       await saveSponsor({
         ...edit,
         name: edit.name.trim(),
+        city_code: physical ? edit.city_code : null,
         instagram: edit.instagram?.replace(/^@/, "").trim() || null,
       });
       toast.success("Patrocinador salvo.");
@@ -45,7 +52,7 @@ export default function AdminPatrocinadores() {
         <button
           type="button"
           className={btnPrimary}
-          onClick={() => setEdit({ active: true })}
+          onClick={() => openEdit({ active: true })}
         >
           <Plus size={14} /> NOVO PATROCINADOR
         </button>
@@ -81,6 +88,18 @@ export default function AdminPatrocinadores() {
               onChange={(e) => setEdit({ ...edit, logo_url: e.target.value })}
             />
           </Field>
+          <Field label="Tipo de parceiro" hint="Físico: aparece só para atletas da cidade. Digital: todo o Brasil.">
+            <select className={inputCls} value={physical ? "physical" : "digital"} onChange={(e) => setPhysical(e.target.value === "physical")}>
+              <option value="digital">Digital</option>
+              <option value="physical">Físico</option>
+            </select>
+          </Field>
+          {physical && (
+            <div>
+              <span className="mb-1 block text-xs font-bold text-muted-foreground">Cidade do parceiro</span>
+              <AdminCityPicker value={city} onChange={(c) => setEdit({ ...edit, city_code: c?.code ?? null })} />
+            </div>
+          )}
           {([
             ["WhatsApp", "whatsapp"], ["Telefone", "phone"], ["Endereço", "address"],
             ["E-mail de contato", "contact_email"], ["Link de mapas", "maps_url"],
@@ -172,7 +191,7 @@ export default function AdminPatrocinadores() {
                 <button
                   type="button"
                   className={btnGhost}
-                  onClick={() => setEdit(s)}
+                  onClick={() => openEdit(s)}
                 >
                   EDITAR
                 </button>

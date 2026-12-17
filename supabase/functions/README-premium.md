@@ -16,3 +16,11 @@ Webhook en el panel de Mercado Pago (evento "Pagos"):
 
 Reglas: renovar suma 12 meses desde el vencimiento; un reembolso/contracargo total cancela ese año de Premium
 y retira los créditos no usados (SQL 14, revoke_premium_payment; los créditos ya gastados no se recuperan). El Premium incluye 100 créditos por pago (SQL 13, app_settings.premium_credits_grant).
+
+## Compra de fotos
+
+`create-photo-checkout` (verify_jwt activado) crea el pago de una o varias fotos. Usa el SQL 66 y los mismos secrets. El webhook no
+cambia: `apply_premium_payment` entrega las fotos. `sync-premium-payment` debe volver a publicarse para incluir `photo_purchase`.
+
+    supabase functions deploy create-photo-checkout --project-ref ljizlialjsonmmvppoqh
+    supabase functions deploy sync-premium-payment --project-ref ljizlialjsonmmvppoqh

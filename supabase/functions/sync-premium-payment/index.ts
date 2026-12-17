@@ -67,6 +67,7 @@ serve(async (req) => {
       .in("product", [
         "premium_annual",
         "wallet_topup",
+        "photo_purchase",
         "shop_order",
         "shop_freight",
       ])

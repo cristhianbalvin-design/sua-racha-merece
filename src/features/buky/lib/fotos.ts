@@ -1,6 +1,8 @@
 import { CONSENT_VERSION } from "../../../../supabase/functions/_shared/biometric-consent";
 import { supabase } from "@/lib/supabase";
-import { apiRegisterDownload, type DownloadPermission } from "@/lib/libraryApi";
+import { apiRegisterDownload, type DownloadPermission, type DownloadStatus } from "@/lib/libraryApi";
+import { savePhoto, SavePhotoError } from "@/lib/savePhoto";
+import { pt } from "../i18n";
 
 /**
  * Fotos del atleta (mockup 3): mismo motor de 3BUK (reconocimiento facial `match-face` y
@@ -123,8 +125,8 @@ export async function searchMyPhotos(selfie: File, ev: FotoEvent): Promise<FotoM
 }
 
 /**
- * ok: descargada · cpfRequired: falta el CPF · purchase: no quedan fotos
- * gratis y la foto cuesta R$10 del saldo (hay que confirmar) · message: otro bloqueo.
+ * ok: guardada · cpfRequired: falta el CPF · purchase: no quedan fotos de cortesía y hay que comprarla
+ * (con confirm = true se paga del saldo) · message: otro bloqueo.
  */
 export interface DownloadResult {
   ok: boolean;
@@ -146,8 +148,17 @@ export function blockedMessage(p: DownloadPermission): string | null {
   }
 }
 
-/** Registra y baja la foto. Sin fotos gratis devuelve `purchase`; con confirm = true paga del saldo. */
-export async function downloadPhoto(m: FotoMatch, confirm = false): Promise<DownloadResult> {
+/** Mensaje para un fallo al guardar. La foto ya quedó registrada: repetir la descarga no cuesta nada. */
+export function saveErrorMessage(e: unknown): string {
+  if (!(e instanceof SavePhotoError)) return pt.comum.erro;
+  return { denied: pt.fotos.erroPermissao, download: pt.fotos.erroDownload, save: pt.fotos.erroSalvar }[e.code];
+}
+
+/**
+ * Registra la descarga y guarda la foto. Usa la cortesía si queda; si no, devuelve `purchase`.
+ * Devuelve ok solo cuando la foto ya se guardó; si el guardado falla, lanza SavePhotoError.
+ */
+export async function downloadPhoto(m: Pick<FotoMatch, "id" | "image_url">, confirm = false): Promise<DownloadResult> {
   const perm = await apiRegisterDownload(m.id, confirm);
   if (!perm.allowed) {
     if (perm.reason === "purchase_required" || perm.reason === "insufficient_balance") {
@@ -161,18 +172,20 @@ export async function downloadPhoto(m: FotoMatch, confirm = false): Promise<Down
       };
     }
     if (perm.reason === "cpf_required") return { ok: false, cpfRequired: true };
-    const msg = blockedMessage(perm);
-    return { ok: false, message: msg ?? "Não foi possível liberar o download." };
+    return { ok: false, message: blockedMessage(perm) ?? "Não foi possível liberar o download." };
   }
-  const res = await fetch(m.image_url);
-  if (!res.ok) throw new Error("download");
-  const url = URL.createObjectURL(await res.blob());
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `3buk_${m.id}.jpg`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
+  await savePhoto(m.image_url, m.id);
   return { ok: true };
+}
+
+export type CourtesyState =
+  | { kind: "available"; remaining: number }
+  | { kind: "progress"; found: number; min: number }
+  | { kind: "used"; nextAt: string | null };
+
+/** Foto de cortesía: solo cuentan los Bukys encontrados (found_total del servidor no incluye los de regalo). */
+export function courtesyState(s: DownloadStatus): CourtesyState {
+  if (!s.freeEligible) return { kind: "progress", found: s.foundTotal, min: s.foundMin };
+  if (s.freeRemaining > 0) return { kind: "available", remaining: s.freeRemaining };
+  return { kind: "used", nextAt: s.nextFreeAt };
 }

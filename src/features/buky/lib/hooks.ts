@@ -2,6 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import { haversineMeters } from "@/features/buky/engine";
 import { useAuth } from "@/contexts/AuthContext";
 import * as api from "./api";
+import { groupPartners } from "./partners";
 
 export const qk = {
   profile: (id?: string) => ["buky", "profile", id] as const,
@@ -213,6 +214,23 @@ export function useCampaignPrizes() {
   return useQuery({ queryKey: ["buky", "campaigns", user?.id, "prizes"], queryFn: api.getCampaignPrizes, enabled: !!user });
 }
 
+/** Parceiros de la ciudad de registro (físicos) y de todo Brasil (digitales), con el beneficio de su cupón vigente. */
+export function usePartners() {
+  const { user } = useAuth();
+  const profile = useBukyProfile();
+  const cityCode = profile.data?.city_code ?? null;
+  const query = useQuery({
+    queryKey: ["buky", "partners", user?.id, cityCode],
+    queryFn: async () => {
+      // Los cupones solo agregan el beneficio: si fallan, los parceiros se muestran igual.
+      const [partners, coupons] = await Promise.all([api.getPartners(cityCode), api.getPartnerCouponCatalog(null).catch(() => [])]);
+      return groupPartners(partners, coupons);
+    },
+    enabled: Boolean(user) && profile.isSuccess,
+    staleTime: 5 * 60_000,
+  });
+  return { ...query, isLoading: query.isLoading || profile.isLoading, hasCity: cityCode != null };
+}
 export function usePartnerCouponCatalog(kind: api.PartnerCouponKind | null) {
   const { user } = useAuth();
   return useQuery({ queryKey: ["buky", "partner-coupon-catalog", user?.id, kind], queryFn: () => api.getPartnerCouponCatalog(kind), enabled: Boolean(user), staleTime: 15_000, refetchInterval: 30_000 });
