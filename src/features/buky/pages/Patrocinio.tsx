@@ -9,7 +9,7 @@ import mascote from "../assets/buky-mascote.webp";
 import { pt } from "../i18n";
 import { HeaderActions, Sheet } from "../components/ui";
 import { patrocinio3buk as texto3buk } from "../i18n";
-import { useKitStatus, useSponsorshipStatus } from "../lib/sponsorship3buk";
+import { brasiliaMonthLeft, faltamDias, useKitStatus, useSponsorshipStatus } from "../lib/sponsorship3buk";
 
 /**
  * Kit 3buk abierto con 100 Bukys encontrados; Patrocínio 3buk por invitación.
@@ -26,6 +26,7 @@ export default function Patrocinio() {
   });
   const open = campaigns.filter((c) => !c.isHidden);
   const kit = useKitStatus();
+  const kitMonth = brasiliaMonthLeft();
   const premium = useSponsorshipStatus();
   const consents = useQuery({ queryKey: ["buky", "carousel-consents"], queryFn: async () => {
     const { data, error } = await supabase.rpc("buky_my_carousel_consents");
@@ -79,6 +80,7 @@ export default function Patrocinio() {
           <div className="mt-auto">
             <p className="text-xs text-[var(--buky-faint)]">Com 100 Bukys</p>
             <p className="font-buky mt-1 text-[28px] text-[var(--buky-neon)]">{pt.patrocinio.kit}</p>
+            <p className="mt-1 text-xs text-[var(--buky-muted)]">Kit de {kitMonth.month} · {faltamDias(kitMonth.daysLeft)}</p>
           </div>
         </div>
         <div className="flex min-h-[170px] flex-col rounded-[22px] border border-dashed border-[#3a3a3a] p-4">
@@ -91,6 +93,7 @@ export default function Patrocinio() {
           <p className="mt-2 text-xs text-[var(--buky-muted)]">Participação por edição, sem mínimo de Bukys.</p>
           <div className="mt-auto">
             <p className="font-buky mt-1 text-[24px]">{texto3buk.titulo}</p>
+            {premium.data?.edition && <p className="text-xs text-[var(--buky-muted)]">{premium.data.edition.name} · {faltamDias(premium.data.edition.days_left)}</p>}
             {premium.data?.state === "applied" && premium.data.application && <p className="text-xs">{texto3buk.status[premium.data.application.status]}</p>}
             {(premium.data?.state === "invited" || premium.data?.state === "applied") && <button type="button" className="mt-2 text-sm font-bold text-[var(--buky-neon)]" onClick={() => navigate("/app/patrocinio-3buk")}>{premium.data.state === "invited" ? texto3buk.participar : texto3buk.detalhes} →</button>}
             {premium.isError && <button type="button" className="mt-2 text-sm text-[var(--buky-neon)]" onClick={() => premium.refetch()}>{pt.comum.tentarDeNovo}</button>}

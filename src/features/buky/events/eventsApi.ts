@@ -3,16 +3,18 @@ import { supabase } from "@/lib/supabase";
 
 export type EventStatus = "draft" | "pending" | "published" | "rejected" | "closed_ok" | "closed_failed" | "cancelled";
 export type CreatorKind = "photographer" | "leader";
-export type EventFields = { id: string; title: string; description: string | null; location: string | null; city_code: number | string | null; starts_at: string; ends_at: string; notice_closes_at: string; price_cents: number; people_requested: number; min_participants: number; participants: number };
+export type EventFields = { id: string; title: string; description: string | null; location: string | null; city_code: number | string | null; starts_at: string; ends_at: string; notice_closes_at: string; price_cents: number; people_requested: number; min_participants: number; participants: number; lat?: number | null; lon?: number | null };
 export type PublishedEvent = EventFields & { creator_name: string; creator_kind: CreatorKind; spots_left: number; i_joined: boolean };
-export type CreatorEvent = EventFields & { status: EventStatus; reject_reason: string | null; creator_share_bps: number | null; created_at: string; updated_at: string };
-export type AdminEvent = CreatorEvent & { creator_id: string; creator_name: string; creator_kind: CreatorKind; approved_by: string | null; approved_at: string | null; closed_at: string | null; close_is_test: boolean | null };
+export type CreatorEvent = EventFields & { status: EventStatus; reject_reason: string | null; creator_share_bps: number | null; created_at: string; updated_at: string; house_spots?: number; started_at?: string | null; finished_at?: string | null };
+export type AdminEvent = CreatorEvent & { creator_id: string; creator_name: string; creator_kind: CreatorKind; approved_by: string | null; approved_at: string | null; closed_at: string | null; close_is_test: boolean | null; house_cents?: number };
 export type CreatorRequest = { id: string; status: "pending" | "approved" | "rejected"; kind: CreatorKind; display_name: string; reject_reason: string | null; created_at: string };
 export type AdminCreatorRequest = CreatorRequest & { user_id: string; email: string | null; message: string | null; reviewed_at: string | null };
 export type EventCreator = { user_id: string; kind: CreatorKind; display_name: string; active: boolean; pix_key: string | null; email: string | null; name: string | null };
 export type SaveEventInput = { event: string | null; title: string; description: string | null; location: string | null; cityCode: string | null; startsAt: string; endsAt: string; noticeClosesAt: string; priceCents: number; peopleRequested: number; minParticipants: number };
 export type UpdatePublishedEventInput = { event: string; description: string | null; location: string | null; startsAt: string; endsAt: string; noticeClosesAt: string; peopleRequested: number };
-export type EventParticipant = { name: string; avatar_url: string | null; status: "reserved" | "charged" };
+export type EventParticipant = { name: string; avatar_url: string | null; status: "reserved" | "charged"; initials?: string | null; alias?: string | null; city?: string | null; uf?: string | null };
+/** SQL 73: ajustes que el admin edita (Patrocínio, cortesía y plazas de 3BUK). */
+export type ProgramSettings = { sponsor_editions_per_year: number; free_photos_freemium: number; free_photos_premium: number; house_enabled: boolean; house_monthly_cap_cents: number; house_month_spent_cents: number; house_month_spots: number };
 export type SetCreatorInput = { user: string; kind: CreatorKind; displayName: string; pixKey: string | null; active: boolean };
 export type ParticipationStatus = "reserved" | "charged" | "refunded" | "cancelled";
 export type EventParticipation = { id: string; title: string; starts_at: string; notice_closes_at: string; price_cents: number; status: ParticipationStatus; event_status: EventStatus; location: string | null };
@@ -56,7 +58,10 @@ export function useCreatorEventActions() {
   const submit = useMutation({ mutationFn: (event: string) => rpc<EventResult>("buky_creator_submit_event", { p_event: event }), onSuccess: refresh });
   const cancel = useMutation({ mutationFn: (event: string) => rpc<EventResult>("buky_creator_cancel_event", { p_event: event }), onSuccess: () => { refresh(); void qc.invalidateQueries({ queryKey: ["wallet"] }); } });
   const update = useMutation({ mutationFn: (v: UpdatePublishedEventInput) => rpc<EventResult & { notified: number }>("buky_creator_update_published_event", { p_event: v.event, p_description: v.description, p_location: v.location, p_starts_at: v.startsAt, p_ends_at: v.endsAt, p_notice_closes_at: v.noticeClosesAt, p_people_requested: v.peopleRequested }), onSuccess: refresh });
-  return { save, submit, cancel, update };
+  // SQL 73 (R07): punto en el mapa; (R04): evento iniciado / finalizado.
+  const setPoint = useMutation({ mutationFn: (v: { event: string; lat: number | null; lon: number | null }) => rpc<{ id: string }>("buky_creator_set_event_point", { p_event: v.event, p_lat: v.lat, p_lon: v.lon }), onSuccess: refresh });
+  const mark = useMutation({ mutationFn: (v: { event: string; stage: "started" | "finished" }) => rpc<{ id: string; stage: string; notified: number }>("buky_creator_mark_event", { p_event: v.event, p_stage: v.stage }), onSuccess: refresh });
+  return { save, submit, cancel, update, setPoint, mark };
 }
 export function useMyParticipations() {
   return useQuery({ queryKey: [...key, "participations"], queryFn: () => rpc<EventParticipation[]>("buky_event_my_participation", {}) });
@@ -77,7 +82,30 @@ export function useAdminEvents(status: EventStatus | null) {
 export function useAdminEventActions() {
   const qc = useQueryClient();
   const review = useMutation({ mutationFn: (v: { event: string; approve: boolean; reason: string | null }) => rpc<EventResult>("buky_admin_review_event", { p_event: v.event, p_approve: v.approve, p_reason: v.reason }), onSuccess: () => { void qc.invalidateQueries({ queryKey: key }); } });
-  return { review };
+  // SQL 73 (R05): 3BUK compra participaciones para que el evento llegue al mínimo.
+  const houseBuy = useMutation({ mutationFn: (v: { event: string; spots: number }) => rpc<{ house_spots: number; amount_cents: number; month_spent_cents: number; month_cap_cents: number }>("buky_admin_house_buy_spots", { p_event: v.event, p_spots: v.spots }), onSuccess: () => { void qc.invalidateQueries({ queryKey: key }); void qc.invalidateQueries({ queryKey: ["buky", "program-settings"] }); } });
+  return { review, houseBuy };
+}
+export function useProgramSettings() {
+  return useQuery({ queryKey: ["buky", "program-settings"], queryFn: () => rpc<ProgramSettings>("buky_admin_get_program_settings", {}) });
+}
+export function useSaveProgramSettings() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (v: Pick<ProgramSettings, "sponsor_editions_per_year" | "free_photos_freemium" | "free_photos_premium" | "house_enabled" | "house_monthly_cap_cents">) => rpc<ProgramSettings>("buky_admin_set_program_settings", { p_sponsor_editions: v.sponsor_editions_per_year, p_free_freemium: v.free_photos_freemium, p_free_premium: v.free_photos_premium, p_house_enabled: v.house_enabled, p_house_cap_cents: v.house_monthly_cap_cents }), onSuccess: (data) => { qc.setQueryData(["buky", "program-settings"], data); } });
+}
+/** R04: el organizador marca el inicio desde 2 h antes y hasta 12 h después del término (igual que el servidor). */
+export function canMarkEvent(event: Pick<CreatorEvent, "status" | "starts_at" | "ends_at">, now = Date.now()): boolean {
+  if (event.status !== "published" && event.status !== "closed_ok") return false;
+  return now >= Date.parse(event.starts_at) - 2 * 3600000 && now <= Date.parse(event.ends_at) + 12 * 3600000;
+}
+/** R07: enlace para abrir el punto del evento en Google Maps. */
+export function googleMapsUrl(lat: number, lon: number): string {
+  return `https://www.google.com/maps/search/?api=1&query=${lat.toFixed(6)},${lon.toFixed(6)}`;
+}
+/** R06: texto y enlace para compartir el evento por WhatsApp. */
+export function whatsappShareUrl(event: Pick<EventFields, "id" | "title" | "starts_at">, when: string): string {
+  const link = `https://www.3buk.com/app/eventos/${event.id}`;
+  return `https://wa.me/?text=${encodeURIComponent(`Bora? ${event.title} · ${when}. Inscreva-se no 3buk: ${link}`)}`;
 }
 export function useEventCreators() {
   return useQuery({ queryKey: [...key, "creators"], queryFn: () => rpc<EventCreator[]>("buky_admin_list_event_creators", {}) });
@@ -103,7 +131,7 @@ const errors: Record<string, string> = {
   event_closed: "O prazo para cancelar já encerrou.",
   people_below_joined: "As vagas não podem ser menos que as pessoas já inscritas.",
   people_below_min: "As vagas não podem ser menos que o mínimo para o evento acontecer.",
-  not_creator: "Você ainda não foi habilitado como organizador. Fale com a equipe 3buk.", not_found: "Evento não encontrado.", event_locked: "Este evento não pode mais ser editado.", invalid_title: "O título deve ter entre 3 e 120 caracteres.", invalid_dates: "O fim deve ser posterior ao início.", invalid_notice: "As inscrições devem fechar pelo menos 1 hora antes do início.", missing_dates: "Escolha a data e a hora de início.", notice_too_soon: "As inscrições precisam ficar abertas por pelo menos 2 horas a partir de agora.", approve_too_late: "Faltam menos de 1 hora para o fechamento das inscrições. Peça ao organizador uma nova data.", invalid_duration: "Informe uma duração entre 30 minutos e 72 horas.", invalid_lead: "Informe com quantas horas de antecedência as inscrições fecham (1 a 336).", invalid_price: "Informe um preço entre R$ 0,00 e R$ 100.000,00.", invalid_people: "Informe pelo menos uma pessoa.", invalid_min: "O mínimo deve estar entre 1 e o total de pessoas solicitadas.", invalid_status: "Estado inválido.", event_in_past: "A data do evento já passou. Escolha uma data futura.", reason_required: "Informe o motivo da rejeição.", forbidden: "Você não tem permissão para realizar esta ação.",
+  not_creator: "Você ainda não foi habilitado como organizador. Fale com a equipe 3buk.", not_found: "Evento não encontrado.", event_locked: "Este evento não pode mais ser editado.", invalid_title: "O título deve ter entre 3 e 120 caracteres.", invalid_dates: "O fim deve ser posterior ao início.", invalid_notice: "As inscrições devem fechar pelo menos 1 hora antes do início.", missing_dates: "Escolha a data e a hora de início.", notice_too_soon: "As inscrições precisam ficar abertas por pelo menos 2 horas a partir de agora.", approve_too_late: "Faltam menos de 1 hora para o fechamento das inscrições. Peça ao organizador uma nova data.", invalid_duration: "Informe uma duração entre 30 minutos e 72 horas.", invalid_lead: "Informe com quantas horas de antecedência as inscrições fecham (1 a 336).", invalid_price: "Informe um preço entre R$ 0,00 e R$ 100.000,00.", invalid_people: "Informe pelo menos uma pessoa.", invalid_min: "O mínimo deve estar entre 1 e o total de pessoas solicitadas.", invalid_status: "Estado inválido.", event_in_past: "A data do evento já passou. Escolha uma data futura.", reason_required: "Informe o motivo da rejeição.", forbidden: "Você não tem permissão para realizar esta ação.", invalid_point: "Ponto do mapa inválido.", invalid_stage: "Ação inválida.", event_not_active: "Este evento não está ativo.", not_event_time: "Só é possível avisar no dia do evento (a partir de 2 horas antes do início).", already_started: "Você já avisou que o evento começou.", already_finished: "Você já avisou que o evento terminou.", house_disabled: "A compra de participações pela 3BUK está desligada.", invalid_spots: "Informe quantas participações comprar.", min_already_reached: "O evento já atingiu o mínimo.", too_many_spots: "São mais participações do que faltam para o mínimo.", house_cap_reached: "O limite mensal de gasto da 3BUK com participações foi atingido.", invalid_editions: "Informe de 1 a 12 edições por ano.", invalid_free_photos: "Informe de 0 a 20 fotos de cortesia.", invalid_house: "Revise o limite mensal.",
 };
 export function eventErrorMessage(code: string): string { return errors[code] ?? "Não foi possível concluir a ação. Tente novamente."; }
 export function errorCode(error: unknown): string { return typeof error === "object" && error !== null && "message" in error && typeof error.message === "string" ? error.message : ""; }

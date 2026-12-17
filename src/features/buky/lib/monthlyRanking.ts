@@ -22,10 +22,15 @@ export interface MonthlyRankingItem {
   multiplier: number;
   premium: boolean;
   me: boolean;
+  /** R09 (SQL 73): ciudad de la persona. */
+  city?: string | null;
+  uf?: string | null;
 }
 export interface MonthlyRanking extends MonthCycle {
   scope: MonthlyScope;
   city_code: number | null;
+  city_name?: string | null;
+  city_uf?: string | null;
   limit: number;
   total: number;
   items: MonthlyRankingItem[];

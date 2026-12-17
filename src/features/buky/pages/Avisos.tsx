@@ -22,7 +22,9 @@ function avisoIcon(type: string): LucideIcon {
 export function avisoDestination(type: string): string | null {
   // event_org_*: avisos al organizador (SQL 67).
   if (type.startsWith("event_org_") || ["event_creator_approved", "event_approved", "event_rejected", "event_payout_paid"].includes(type)) return "/app/eventos/meus";
-  if (type === "event_new_in_city") return "/app/eventos";
+  // SQL 73: faltan pocas plazas en un evento de tu ciudad; aviso de evento bajo el mínimo para el admin.
+  if (type === "event_new_in_city" || type === "event_almost_min") return "/app/eventos";
+  if (type === "event_admin_below_min") return "/admin/buky/eventos";
   // buky_gift: regalo de Bukys del administrador (SQL 68).
   if (type === "buky_gift") return "/app/bolsa";
   if (type.startsWith("event_")) return "/app/eventos?aba=inscricoes";

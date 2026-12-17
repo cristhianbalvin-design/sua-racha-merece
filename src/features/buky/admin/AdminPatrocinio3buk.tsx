@@ -5,6 +5,7 @@ import { patrocinio3buk as t } from "../i18n";
 import { sponsorshipError, type ApplicationStatus } from "../lib/sponsorship3buk";
 import { btnGhost, btnPrimary, card, Field, inputCls } from "./ui";
 import { signedVideo, useApplications, useCandidates, useEditions, useQuestions, useSponsorshipAdminMutations, type Application, type Edition } from "./sponsorship3bukApi";
+import ProgramSettingsCard from "./ProgramSettingsCard";
 
 type Draft = Pick<Edition, "name" | "starts_on" | "ends_on" | "status"> & { id?: string };
 const empty: Draft = { name: "", starts_on: "", ends_on: "", status: "closed" };
@@ -57,6 +58,7 @@ export default function AdminPatrocinio3buk() {
     try { await mutations.setReceived.mutateAsync({ id, received }); toast.success("Entrega atualizada."); } catch (err) { toast.error(sponsorshipError(err)); }
   };
   return <div className="space-y-4">
+    <ProgramSettingsCard only="program" />
     {dialog}
     <div className="flex items-center justify-end"><button type="button" className={btnPrimary} onClick={() => setDraft({ ...empty })}>Nova edição</button></div>
     {draft && <div className={`${card} grid gap-3 p-4 md:grid-cols-2`}>

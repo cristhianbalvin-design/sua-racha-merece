@@ -29,7 +29,8 @@ function Row({ item }: { item: MonthlyRankingItem }) {
   return <li className={`flex items-center gap-3 border-b border-[var(--buky-line)] px-2 py-3 ${item.me ? "rounded-xl bg-[rgba(57,255,20,0.1)] text-[var(--buky-neon)]" : ""}`}>
     <span className="w-8 shrink-0 font-bold">{item.pos}º</span>
     {item.avatar_url ? <img src={item.avatar_url} alt="" loading="lazy" className="h-9 w-9 shrink-0 rounded-full object-cover" /> : <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#222]">{item.initials?.slice(0, 1) || "?"}</span>}
-    <span className="min-w-0 flex-1 truncate">{item.initials || "Atleta"}{item.nickname && ` · @${item.nickname}`}{item.me && " · Você"}<Prem premium={item.premium} /></span>
+    <span className="min-w-0 flex-1"><span className="block truncate">{item.initials || "Atleta"}{item.nickname && ` · @${item.nickname}`}{item.me && " · Você"}<Prem premium={item.premium} /></span>
+      {item.city && <span className="block truncate text-xs text-[var(--buky-muted)]">{item.city}{item.uf && ` – ${item.uf}`}</span>}</span>
     <span className="shrink-0 text-right text-sm font-semibold">{number(item.score)} pts<span className="block text-xs font-normal text-[var(--buky-muted)]">{item.bukys} Bukys</span></span>
   </li>;
 }
@@ -43,7 +44,9 @@ export default function MonthlyRankingPanel() {
   return <section aria-label="Ranking mensal">
     <div className="mt-4 flex gap-2" role="tablist" aria-label="Abrangência do ranking">{(["city", "brazil"] as const).map((value) => <button key={value} type="button" role="tab" aria-selected={scope === value} onClick={() => { setScope(value); setLimit(30); }} className={`rounded-full px-4 py-2 text-sm ${scope === value ? "bg-[var(--buky-neon)] text-black" : "border border-[var(--buky-line)]"}`}>{value === "city" ? "Cidade" : "Brasil"}</button>)}</div>
     {ranking.isLoading ? <p className="mt-4 text-sm">Carregando ranking...</p> : ranking.isError || !ranking.data ? <div className="mt-4 text-sm">Não foi possível carregar o ranking. <button type="button" className="text-[var(--buky-neon)]" onClick={() => void ranking.refetch()}>Tentar novamente</button></div> : <>
-      <p className="mt-4 text-sm text-[var(--buky-muted)]">Ranking de {monthName(ranking.data.cycle_start)}</p>
+      {scope === "city" && ranking.data.city_name && <h2 className="mt-4 text-lg font-bold">Ranking de {ranking.data.city_name}{ranking.data.city_uf && ` – ${ranking.data.city_uf}`}</h2>}
+      {scope === "brazil" && <h2 className="mt-4 text-lg font-bold">Ranking do Brasil</h2>}
+      <p className="mt-1 text-sm text-[var(--buky-muted)]">Ranking de {monthName(ranking.data.cycle_start)}</p>
       <CycleStatus cycle={ranking.data} />
       <p className="mt-3 text-xs text-[var(--buky-muted)]">Pontos = Bukys enviados × multiplicador de constância no mês.</p>
       {items.length ? <ol className="mt-2">{items.map((item) => <Row key={`${item.pos}-${item.me}`} item={item} />)}</ol> : <p className="mt-4 text-sm text-[var(--buky-muted)]">Ainda não há participantes neste ranking.</p>}

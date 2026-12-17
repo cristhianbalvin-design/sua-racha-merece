@@ -46,3 +46,14 @@ export function useSponsorshipApply() {
 }
 
 export { sponsorshipError } from "./sponsorship3bukLogic";
+
+/** R11: mes calendario en horario de Brasília y días que faltan para terminar (incluye hoy). */
+export function brasiliaMonthLeft(now: Date = new Date()): { month: string; daysLeft: number } {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
+  const get = (t: string) => Number(parts.find((p) => p.type === t)?.value);
+  const y = get("year"), m = get("month"), d = get("day");
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const month = new Intl.DateTimeFormat("pt-BR", { month: "long", timeZone: "UTC" }).format(new Date(Date.UTC(y, m - 1, 15)));
+  return { month, daysLeft: last - d + 1 };
+}
+export const faltamDias = (n: number) => n <= 1 ? "último dia" : `faltam ${n} dias`;

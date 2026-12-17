@@ -1,14 +1,15 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ChevronLeft, Clock, RotateCcw } from "lucide-react";
+import { ChevronLeft, Clock, RotateCcw, Share2 } from "lucide-react";
 import { toast } from "sonner";
 import { apiGetMyWallet, brl } from "@/lib/walletApi";
 import { ErrorBox, Sheet, Spinner } from "../components/ui";
-import { errorCode, eventErrorMessage, useCancelParticipation, useEventsPublished, useJoinEvent, useMyCreatorEvents } from "../events/eventsApi";
+import { whatsappShareUrl, errorCode, eventErrorMessage, useCancelParticipation, useEventsPublished, useJoinEvent, useMyCreatorEvents } from "../events/eventsApi";
 import { dateParts } from "../events/eventUi";
 import CancelEventSheet from "../events/CancelEventSheet";
 import EventParticipants from "../events/EventParticipants";
+import { EventPointView } from "../events/EventPointPicker";
 
 export default function EventoDetalhe() {
   const { id } = useParams();
@@ -54,8 +55,12 @@ export default function EventoDetalhe() {
       <div className={info}><p className="buky-label !text-[11px] text-[var(--buky-muted)]">Vagas</p><p className="mt-1.5 text-sm font-semibold">{event.spots_left <= 0 ? "Esgotado" : `${event.spots_left} de ${event.people_requested} livres`}</p></div>
     </div>
     {event.description && <p className="mt-4 whitespace-pre-wrap text-sm leading-relaxed text-[#d4d4d4]">{event.description}</p>}
+    {/* R07: punto del organizador en el mapa. */}
+    {event.lat != null && event.lon != null && <EventPointView lat={event.lat} lon={event.lon} />}
     <p className="mt-3 text-[13px] text-[var(--buky-muted)]">Organizado por <b className="text-white">{event.creator_name}</b> · {event.creator_kind === "photographer" ? "Fotógrafo" : "Líder"}</p>
     <p className="mt-1 text-[13px] text-[var(--buky-muted)]">Inscrições até {n.short} às {n.time} · horário de Brasília</p>
+    {/* R06: compartir el evento para llegar al mínimo. */}
+    {open && <a href={whatsappShareUrl(event, `${s.short} às ${s.time}`)} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--buky-neon)]"><Share2 size={16} aria-hidden="true" />Compartilhar no WhatsApp</a>}
 
     <div className="mt-6">
       {own ? <>
