@@ -1,27 +1,34 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { ChevronLeft, Clock, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { apiGetMyWallet, brl } from "@/lib/walletApi";
 import { ErrorBox, Sheet, Spinner } from "../components/ui";
 import { errorCode, eventErrorMessage, useCancelParticipation, useEventsPublished, useJoinEvent, useMyCreatorEvents } from "../events/eventsApi";
 import { dateParts } from "../events/eventUi";
+import CancelEventSheet from "../events/CancelEventSheet";
+import EventParticipants from "../events/EventParticipants";
 
 export default function EventoDetalhe() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const events = useEventsPublished();
   const mine = useMyCreatorEvents();
   const wallet = useQuery({ queryKey: ["wallet"], queryFn: apiGetMyWallet });
   const join = useJoinEvent();
   const cancel = useCancelParticipation();
-  const [sheet, setSheet] = useState<"join" | "cancel" | null>(null);
+  const [sheet, setSheet] = useState<"join" | "cancel" | "cancel-event" | null>(null);
   const back = <Link to="/app/eventos" className="inline-flex items-center gap-1 text-sm text-[var(--buky-muted)]"><ChevronLeft size={18} />Eventos</Link>;
   const shell = (children: React.ReactNode) => <main className="px-5 pb-8 pt-[calc(env(safe-area-inset-top,0px)+28px)]">{back}{children}</main>;
 
   if (events.isLoading) return shell(<Spinner label="Carregando evento" />);
   if (events.isError) return shell(<ErrorBox message="Não foi possível carregar o evento." onRetry={() => void events.refetch()} />);
   const event = events.data?.find((e) => e.id === id);
+  if (!event && mine.data?.some((e) => e.id === id)) return shell(<>
+    <p className="mb-4 mt-10 text-center text-sm text-[var(--buky-muted)]">Este evento não está mais aberto.</p>
+    <Link to="/app/eventos/meus" className="buky-btn buky-btn-ghost">Ver em Meus eventos</Link>
+  </>);
   if (!event) return shell(<p className="mt-10 text-center text-sm text-[var(--buky-muted)]">Este evento não está mais aberto. Veja seus resultados em Minhas inscrições.</p>);
 
   const s = dateParts(event.starts_at), n = dateParts(event.notice_closes_at), end = dateParts(event.ends_at);
@@ -53,7 +60,13 @@ export default function EventoDetalhe() {
     <div className="mt-6">
       {own ? <>
         <p className="mb-3 text-center text-sm text-[var(--buky-muted)]">Este é o seu evento.</p>
-        <Link to="/app/eventos/meus" className="buky-btn buky-btn-ghost">Ver em Meus eventos</Link>
+        {open && <Link to={`/app/eventos/meus?editar=${event.id}`} className="buky-btn">Editar evento</Link>}
+        <Link to="/app/eventos/meus" className="buky-btn buky-btn-ghost mt-2.5">Ver em Meus eventos</Link>
+        {open && <button type="button" className="mt-2 h-11 w-full text-sm font-semibold text-[var(--buky-muted)]" onClick={() => setSheet("cancel-event")}>Cancelar evento</button>}
+        <section className="mt-5">
+          <h2 className="buky-label text-[var(--buky-muted)]">Participantes</h2>
+          <div className="mt-1.5"><EventParticipants eventId={event.id} /></div>
+        </section>
       </> : event.i_joined ? <>
         <p className="mb-3 text-center text-sm font-semibold text-[var(--buky-neon)]">Você está inscrito</p>
         {open && <button type="button" className="buky-btn buky-btn-ghost" onClick={() => setSheet("cancel")}>Cancelar inscrição</button>}
@@ -84,5 +97,7 @@ export default function EventoDetalhe() {
       <button type="button" className="buky-btn mt-5" disabled={cancel.isPending} onClick={() => void act("cancel")}>Cancelar inscrição</button>
       <button type="button" className="mt-2 h-11 w-full text-sm font-semibold text-[var(--buky-muted)]" onClick={() => setSheet(null)}>Manter vaga</button>
     </Sheet>
+
+    <CancelEventSheet event={sheet === "cancel-event" ? { id: event.id, status: "published" } : null} onClose={() => setSheet(null)} onCancelled={() => navigate("/app/eventos/meus", { replace: true })} />
   </>);
 }

@@ -11,6 +11,8 @@ export type CreatorRequest = { id: string; status: "pending" | "approved" | "rej
 export type AdminCreatorRequest = CreatorRequest & { user_id: string; email: string | null; message: string | null; reviewed_at: string | null };
 export type EventCreator = { user_id: string; kind: CreatorKind; display_name: string; active: boolean; pix_key: string | null; email: string | null; name: string | null };
 export type SaveEventInput = { event: string | null; title: string; description: string | null; location: string | null; cityCode: string | null; startsAt: string; endsAt: string; noticeClosesAt: string; priceCents: number; peopleRequested: number; minParticipants: number };
+export type UpdatePublishedEventInput = { event: string; description: string | null; location: string | null; startsAt: string; endsAt: string; noticeClosesAt: string; peopleRequested: number };
+export type EventParticipant = { name: string; avatar_url: string | null; status: "reserved" | "charged" };
 export type SetCreatorInput = { user: string; kind: CreatorKind; displayName: string; pixKey: string | null; active: boolean };
 export type ParticipationStatus = "reserved" | "charged" | "refunded" | "cancelled";
 export type EventParticipation = { id: string; title: string; starts_at: string; notice_closes_at: string; price_cents: number; status: ParticipationStatus; event_status: EventStatus; location: string | null };
@@ -28,6 +30,10 @@ export function useEventsPublished(cityCode?: string | null) {
 }
 export function useMyCreatorEvents() {
   return useQuery({ queryKey: [...key, "mine"], queryFn: () => rpc<CreatorEvent[]>("buky_my_creator_events", {}), retry: false });
+}
+/** Inscritos de un evento propio. Se vuelve a pedir siempre al abrir la pantalla o al volver a la app. */
+export function useEventParticipants(event: string) {
+  return useQuery({ queryKey: [...key, "participants", event], queryFn: () => rpc<EventParticipant[]>("buky_creator_event_participants", { p_event: event }), retry: false, staleTime: 0, refetchOnMount: "always", refetchOnWindowFocus: "always" });
 }
 export function useMyCreatorRequest() {
   return useQuery({ queryKey: [...key, "creator-request"], queryFn: () => rpc<CreatorRequest | null>("buky_my_creator_request", {}), retry: false });
@@ -49,7 +55,8 @@ export function useCreatorEventActions() {
   const save = useMutation({ mutationFn: (v: SaveEventInput) => rpc<EventResult>("buky_creator_save_event", { p_event: v.event, p_title: v.title, p_description: v.description, p_location: v.location, p_city_code: v.cityCode, p_starts_at: v.startsAt, p_ends_at: v.endsAt, p_notice_closes_at: v.noticeClosesAt, p_price_cents: v.priceCents, p_people_requested: v.peopleRequested, p_min_participants: v.minParticipants }), onSuccess: refresh });
   const submit = useMutation({ mutationFn: (event: string) => rpc<EventResult>("buky_creator_submit_event", { p_event: event }), onSuccess: refresh });
   const cancel = useMutation({ mutationFn: (event: string) => rpc<EventResult>("buky_creator_cancel_event", { p_event: event }), onSuccess: () => { refresh(); void qc.invalidateQueries({ queryKey: ["wallet"] }); } });
-  return { save, submit, cancel };
+  const update = useMutation({ mutationFn: (v: UpdatePublishedEventInput) => rpc<EventResult & { notified: number }>("buky_creator_update_published_event", { p_event: v.event, p_description: v.description, p_location: v.location, p_starts_at: v.startsAt, p_ends_at: v.endsAt, p_notice_closes_at: v.noticeClosesAt, p_people_requested: v.peopleRequested }), onSuccess: refresh });
+  return { save, submit, cancel, update };
 }
 export function useMyParticipations() {
   return useQuery({ queryKey: [...key, "participations"], queryFn: () => rpc<EventParticipation[]>("buky_event_my_participation", {}) });
@@ -94,6 +101,8 @@ const errors: Record<string, string> = {
   insufficient_balance: "Saldo insuficiente. Recarregue seu saldo para se inscrever.",
   not_joined: "Você não está inscrito neste evento.",
   event_closed: "O prazo para cancelar já encerrou.",
+  people_below_joined: "As vagas não podem ser menos que as pessoas já inscritas.",
+  people_below_min: "As vagas não podem ser menos que o mínimo para o evento acontecer.",
   not_creator: "Você ainda não foi habilitado como organizador. Fale com a equipe 3buk.", not_found: "Evento não encontrado.", event_locked: "Este evento não pode mais ser editado.", invalid_title: "O título deve ter entre 3 e 120 caracteres.", invalid_dates: "O fim deve ser posterior ao início.", invalid_notice: "As inscrições devem fechar pelo menos 1 hora antes do início.", missing_dates: "Escolha a data e a hora de início.", notice_too_soon: "As inscrições precisam ficar abertas por pelo menos 2 horas a partir de agora.", approve_too_late: "Faltam menos de 1 hora para o fechamento das inscrições. Peça ao organizador uma nova data.", invalid_duration: "Informe uma duração entre 30 minutos e 72 horas.", invalid_lead: "Informe com quantas horas de antecedência as inscrições fecham (1 a 336).", invalid_price: "Informe um preço entre R$ 0,00 e R$ 100.000,00.", invalid_people: "Informe pelo menos uma pessoa.", invalid_min: "O mínimo deve estar entre 1 e o total de pessoas solicitadas.", invalid_status: "Estado inválido.", event_in_past: "A data do evento já passou. Escolha uma data futura.", reason_required: "Informe o motivo da rejeição.", forbidden: "Você não tem permissão para realizar esta ação.",
 };
 export function eventErrorMessage(code: string): string { return errors[code] ?? "Não foi possível concluir a ação. Tente novamente."; }
@@ -155,6 +164,10 @@ export function eventTimesProblem(event: Pick<EventFields, "starts_at" | "notice
   if (notice > start - NOTICE_MIN_GAP_HOURS * HOUR) return "invalid_notice";
   if (notice < now + NOTICE_MIN_LEAD_HOURS * HOUR) return "notice_too_soon";
   return null;
+}
+/** Un evento publicado se edita y se cancela mientras las inscripciones sigan abiertas. */
+export function isLiveEvent(event: Pick<CreatorEvent, "status" | "notice_closes_at">, now = Date.now()): boolean {
+  return event.status === "published" && Date.parse(event.notice_closes_at) > now;
 }
 /** Zona horaria del teléfono cuando no es la de Brasília (para mostrar la hora local). */
 export function localZoneIfDifferent(): string | null {
