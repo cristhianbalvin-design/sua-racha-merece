@@ -14,6 +14,7 @@ import { legacyRedirects } from './lib/legacyRedirects';
 import LocationDisclosure from "./features/buky/components/LocationDisclosure";
 import { NativeDeepLinks } from './features/buky/components/NativeDeepLinks';
 import { LiveRefresh } from './features/buky/components/LiveRefresh';
+import { SessionCacheReset } from './features/buky/components/SessionCacheReset';
 import { parseLinkError } from "./lib/sponsorAccess";
 import { initializeMockData } from "./lib/mockApi";
 
@@ -189,6 +190,7 @@ const App = () => {
           <PushIdentity />
           <NativeDeepLinks />
           <LiveRefresh />
+          <SessionCacheReset />
           <Toaster />
           <Sonner />
           {!IS_NATIVE && <PWAInstallPrompt />}

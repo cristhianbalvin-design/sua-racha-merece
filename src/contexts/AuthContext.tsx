@@ -17,12 +17,34 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/** ¿Hay una sesión guardada en este dispositivo? (supabase-js la guarda como sb-<ref>-auth-token). */
+export function hasStoredSession(): boolean {
+  try {
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith('sb-') && key.endsWith('-auth-token') && localStorage.getItem(key)) return true;
+    }
+  } catch { /* almacenamiento no disponible */ }
+  return false;
+}
+/** Error de red o del servidor (vale reintentar), frente a un rechazo real de la sesión. */
+type MaybeError = { name?: string; status?: number; code?: string; message?: string } | null | undefined;
+function isTransient(error: MaybeError): boolean {
+  if (!error) return false;
+  const status = Number(error.status ?? 0);
+  if (error.name === 'AuthRetryableFetchError' || status === 0 || status >= 500) return true;
+  return /fetch|network|timeout|load failed/i.test(String(error.message ?? ''));
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [isRecovery, setIsRecovery] = useState(false);
   const [loading, setLoading] = useState(true);
   const isRecoveryRef = useRef(false);
+  const userRef = useRef<User | null>(null);
+  useEffect(() => { userRef.current = user; }, [user]);
 
   const mapAndSetUser = (data: any) => {
     const mappedUser: User = {
@@ -51,11 +73,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const fetchUserProfile = async (authId: string, authUser?: { email?: string; user_metadata?: any }) => {
     try {
-      const { data, error } = await supabase
-        .from('users')
-        .select('*')
-        .eq('id', authId)
-        .single();
+      // R02 (informe 2): al volver de la galería, Android puede recrear la app sin red por un momento.
+      // Un fallo de red al leer el perfil no debe dejar al usuario sin sesión: se reintenta.
+      let data: Record<string, unknown> | null = null;
+      let error: MaybeError = null;
+      for (let attempt = 0; attempt < 4; attempt += 1) {
+        if (attempt) await wait(500 * 2 ** attempt);
+        ({ data, error } = await supabase.from('users').select('*').eq('id', authId).single());
+        if (!error || error.code === 'PGRST116' || !isTransient(error)) break;
+      }
 
       if (error) {
         // PGRST116 = no rows found — create profile for Google OAuth users
@@ -89,6 +115,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           return;
         }
         console.error('Error fetching profile:', error);
+        // Sin perfil por un fallo pasajero: se mantiene el usuario que ya estaba cargado.
+        if (userRef.current?.id !== authId) setUser(null);
         return;
       }
 
@@ -99,6 +127,32 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       console.error(err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const clearSession = () => {
+    setUser(null);
+    setIsAdmin(false);
+    setIsRecovery(false);
+    setLoading(false);
+  };
+  const recovering = useRef(false);
+  /** Reintenta recuperar la sesión guardada antes de mandar al usuario a iniciar sesión. */
+  const recoverSession = async () => {
+    if (recovering.current) return;
+    recovering.current = true;
+    try {
+      for (let attempt = 0; attempt < 4; attempt += 1) {
+        if (attempt) await wait(700 * 2 ** attempt);
+        const { data, error } = await supabase.auth.refreshSession();
+        if (data?.session?.user) { await fetchUserProfile(data.session.user.id, data.session.user); return; }
+        if (error && !isTransient(error)) break; // la sesión ya no vale: hay que volver a entrar
+        if (!error && !hasStoredSession()) break;
+      }
+      // Sin red tras varios intentos: si ya había usuario se mantiene; si no, a iniciar sesión.
+      if (userRef.current) setLoading(false); else clearSession();
+    } finally {
+      recovering.current = false;
     }
   };
 
@@ -117,11 +171,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       if (session?.user) {
         fetchUserProfile(session.user.id, session.user);
+      } else if (event !== 'SIGNED_OUT' && hasStoredSession()) {
+        // R02: sesión vacía sin cierre de sesión real (p. ej. la renovación falló sin red).
+        void recoverSession();
       } else {
-        setUser(null);
-        setIsAdmin(false);
-        setIsRecovery(false);
-        setLoading(false);
+        clearSession();
       }
     });
 
@@ -131,10 +185,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (!isRecoveryRef.current) {
           fetchUserProfile(session.user.id, session.user);
         }
+      } else if (hasStoredSession()) {
+        void recoverSession();
       } else {
         setLoading(false);
       }
-    });
+    }).catch(() => { if (hasStoredSession()) void recoverSession(); else setLoading(false); });
 
     return () => subscription.unsubscribe();
   }, []);
