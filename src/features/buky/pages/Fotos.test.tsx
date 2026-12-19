@@ -98,5 +98,18 @@ describe("elegir una foto", () => {
     fireEvent.click(screen.getByRole("button", { name: "Pagar R$ 20 com seu saldo" }));
     await waitFor(() => expect(m.buy).toHaveBeenCalledWith(["p1", "p3"]));
     await waitFor(() => expect(m.save).toHaveBeenCalledTimes(2));
+  });  it("en la app nativa la compra se hace en el sitio, sin pagar dentro de la app", async () => {
+    m.native = true;
+    m.status.balanceCents = 3000;
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign });
+    localStorage.setItem("buky_pending_photo_purchase", JSON.stringify({ photos: [{ id: "p1", preview_url: "https://x/1" }], amountCents: 1000, createdAt: Date.now() }));
+    fireEvent.click(await search());
+    expect(screen.queryByRole("button", { name: /Selecionar v/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Comprar esta foto/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Pagar R\$ 10 com seu saldo/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Comprar no site 3buk.com" }));
+    expect(assign).toHaveBeenCalledWith("https://www.3buk.com/app/fotos");
+    expect(m.buy).not.toHaveBeenCalled();
   });
 });
