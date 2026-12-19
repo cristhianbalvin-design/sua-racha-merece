@@ -68,6 +68,11 @@ export interface DownloadStatus {
   nextFreeAt: string | null;
   priceCents: number;
   balanceCents: number;
+  /** SQL 74: fotos gratis de lanzamiento (sin cobro y sin CPF). El precio llega en 0. */
+  freeMode: boolean;
+  /** Límite de fotos nuevas cada 24 h en modo gratis. 0 = sin límite. */
+  dailyLimit: number;
+  dailyUsed: number;
 }
 
 export interface DownloadPermission {
@@ -100,6 +105,9 @@ export const mapDownloadStatus = (s: any): DownloadStatus | undefined =>
         nextFreeAt: typeof s.next_free_at === 'string' ? s.next_free_at : null,
         priceCents: Number(s.price_cents) || 0,
         balanceCents: Number(s.balance_cents) || 0,
+        freeMode: s.free_mode === true,
+        dailyLimit: Number(s.daily_limit) || 0,
+        dailyUsed: Number(s.daily_used) || 0,
       }
     : undefined;
 
@@ -151,6 +159,8 @@ export const downloadBlockedMessage = (p: DownloadPermission): string | null => 
       return 'Esta foto não foi reconhecida como sua. Faça uma nova busca facial.';
     case 'cpf_required':
       return 'Informe seu CPF para baixar a foto.';
+    case 'daily_limit':
+      return `Você chegou ao limite de ${p.status?.dailyLimit ?? 0} fotos novas por dia. Volte amanhã.`;
     case 'photo_not_available':
       return 'Esta foto não está mais disponível para download.';
     case 'not_authenticated':

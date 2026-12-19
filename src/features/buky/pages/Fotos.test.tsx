@@ -98,18 +98,34 @@ describe("elegir una foto", () => {
     fireEvent.click(screen.getByRole("button", { name: "Pagar R$ 20 com seu saldo" }));
     await waitFor(() => expect(m.buy).toHaveBeenCalledWith(["p1", "p3"]));
     await waitFor(() => expect(m.save).toHaveBeenCalledTimes(2));
-  });  it("en la app nativa la compra se hace en el sitio, sin pagar dentro de la app", async () => {
+  });
+  it("en la app nativa con cobro apagado no vende ni enlaza a otro medio de pago", async () => {
     m.native = true;
     m.status.balanceCents = 3000;
-    const assign = vi.fn();
-    vi.stubGlobal("location", { ...window.location, assign });
     localStorage.setItem("buky_pending_photo_purchase", JSON.stringify({ photos: [{ id: "p1", preview_url: "https://x/1" }], amountCents: 1000, createdAt: Date.now() }));
     fireEvent.click(await search());
     expect(screen.queryByRole("button", { name: /Selecionar v/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Comprar esta foto/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Comprar/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Pagar R\$ 10 com seu saldo/ })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Comprar no site 3buk.com" }));
-    expect(assign).toHaveBeenCalledWith("https://www.3buk.com/app/fotos");
     expect(m.buy).not.toHaveBeenCalled();
+  });
+  it("en modo gratis baja la foto sin cobro, sin CPF y sin botones de compra", async () => {
+    m.status = { ...m.status, freeMode: true, priceCents: 0, freeEligible: true, freeRemaining: 1 };
+    m.download.mockResolvedValue({ ok: true });
+    fireEvent.click(await search());
+    expect(screen.queryByRole("button", { name: /Selecionar v/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Comprar/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Usar minha foto de cortesia" })).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "Baixar foto grátis" }));
+    await waitFor(() => expect(m.download).toHaveBeenCalledWith(expect.objectContaining({ id: "p1" }), false));
+    expect(m.buy).not.toHaveBeenCalled();
+  });
+  it("en modo gratis avisa cuando se alcanza el límite diario", async () => {
+    m.status = { ...m.status, freeMode: true, priceCents: 0 };
+    m.download.mockResolvedValue({ ok: false, message: "Você chegou ao limite de 3 fotos novas por dia. Volte amanhã." });
+    fireEvent.click(await search());
+    fireEvent.click(await screen.findByRole("button", { name: "Baixar foto grátis" }));
+    await waitFor(() => expect(m.download).toHaveBeenCalledTimes(1));
+    expect(m.save).not.toHaveBeenCalled();
   });
 });
