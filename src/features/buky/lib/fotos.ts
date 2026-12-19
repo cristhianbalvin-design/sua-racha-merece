@@ -228,6 +228,7 @@ export async function downloadPhoto(m: Pick<FotoMatch, "id" | "image_url" | "pre
       };
     }
     if (perm.reason === "cpf_required") return { ok: false, cpfRequired: true };
+    if (perm.reason === "daily_limit") return { ok: false, message: pt.fotos.limiteDiario(perm.status?.dailyLimit ?? 0) };
     return { ok: false, message: blockedMessage(perm) ?? "Não foi possível liberar o download." };
   }
   // La URL original llega con el permiso de descarga; la de la búsqueda es solo la vista previa.

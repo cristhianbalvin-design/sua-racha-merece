@@ -17,7 +17,8 @@ export const PAYMENTS_ENABLED = PAID_FEATURES_ENABLED && !IS_NATIVE;
 export const TOPUPS_ENABLED = PAYMENTS_ENABLED || EVENT_WALLET_TOPUPS_ENABLED;
 /**
  * Venta de fotos con Mercado Pago. Independiente de PAID_FEATURES_ENABLED: Premium y tienda siguen apagados.
- * En la web se paga directo; en la app nativa «Comprar» abre 3buk.com en el navegador (nunca se paga dentro).
+ * Hoy las fotos son gratis (ajuste buky_photos_free_mode, SQL 74) y el servidor informa precio 0. Si se reactiva
+ * el cobro, solo la web vende: la app nativa no vende fotos ni enlaza a otro medio de pago (políticas de Google y Apple).
  */
 export const PHOTO_SALES_ENABLED = true;
 export const PAYMENT_MANAGEMENT_MESSAGE = 'Os recursos pagos estão indisponíveis durante o lançamento gratuito.';

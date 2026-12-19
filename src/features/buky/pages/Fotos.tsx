@@ -20,13 +20,12 @@ import { savePhoto } from "@/lib/savePhoto";
 import { clearPendingPhotoPurchase, readPendingPhotoPurchase, writePendingPhotoPurchase, type PendingPhotoPurchase } from "@/lib/pendingPhotoPurchase";
 import { pageSlice } from "../lib/listPage";
 
-const PHOTO_WEB_URL = "https://www.3buk.com/app/fotos";
 const DRIVE_URL = "https://drive.google.com/drive/folders/1fgjMr5gKO2aDpTvbeYVio_HtbF-IX4tI";
 
 /**
  * Fotos (mockup 3): evento + selfie → grilla de tus fotos. Usa el reconocimiento facial que ya
- * tenía 3BUK. Al elegir una foto: comprarla (Mercado Pago; desde la app, en el navegador) o usar la
- * foto de cortesía. Las que ya son del atleta se descargan sin costo.
+ * tenía 3BUK. Al elegir una foto: en modo gratis (SQL 74) se descarga sin cobro y sin CPF; con el modo apagado
+ * se compra con el saldo (solo en la web) o se usa la foto de cortesía. Las que ya son del atleta se descargan sin costo.
  */
 export default function Fotos() {
   const navigate = useNavigate();
@@ -220,12 +219,12 @@ export default function Fotos() {
   };
   const price = photoStatus?.priceCents ?? 0;
   const canBuy = PHOTO_SALES_ENABLED && price > 0;
-  // Google Play y la App Store exigen su propia facturación para contenido digital comprado
-  // dentro de la app. En Android e iPhone las fotos se compran en el sitio; la app solo enlaza.
-  const buyInApp = canBuy && !IS_NATIVE;
-  const buyOnWeb = canBuy && IS_NATIVE;
-  const abrirCompraNoSite = () => window.location.assign(PHOTO_WEB_URL);
-  const gift = photoStatus ? courtesyState(photoStatus) : null;
+  const freeMode = photoStatus?.freeMode === true;
+  // Google Play y la App Store exigen su facturación para contenido digital comprado dentro de la app,
+  // y no permiten llevar al usuario a otro medio de pago. Por eso la app nativa nunca vende fotos:
+  // son gratis (freeMode) y la compra con saldo existe solo en la web si algún día se reactiva el cobro.
+  const buyInApp = canBuy && !IS_NATIVE && !freeMode;
+  const gift = photoStatus && !freeMode ? courtesyState(photoStatus) : null;
 
   if (!SHOW_FACE_SEARCH) {
     return (
@@ -248,7 +247,7 @@ export default function Fotos() {
       <ScreenHeader title={pt.fotos.titulo} />
       <p className="px-6 pt-3 text-[16px] text-[var(--buky-muted)]">{pt.fotos.sub}</p>
       {params.get("compra") === "saldo" && <p className="px-6 pt-3">{pt.fotos.compraSaldoAviso}</p>}
-      {pending && !IS_NATIVE && <div className="mx-6 mt-4 rounded-xl border border-[var(--buky-line)] p-4">
+      {pending && !IS_NATIVE && !freeMode && <div className="mx-6 mt-4 rounded-xl border border-[var(--buky-line)] p-4">
         <p className="font-semibold">{pt.fotos.compraPendente}</p>
         <div className="mt-2 flex flex-wrap gap-2">{pending.photos.map(p => p.preview_url && <img key={p.id} src={p.preview_url} alt="" className="h-16 w-16 object-cover" />)}</div>
         <button type="button" className="buky-btn mt-3" disabled={paying} onClick={() => void pagar(pending)}>{pt.fotos.pagarSaldo(brl(pending.amountCents))}</button>
@@ -331,7 +330,7 @@ export default function Fotos() {
               <p className="text-sm font-semibold text-[var(--buky-neon)]">{pt.fotos.encontradas(matches.length)}</p>
             )}
           </div>
-          {matches.some((m) => !isOwned(m.id)) && <p className="px-6 pb-3 text-[13px] text-[var(--buky-muted)]">{pt.fotos.amostraAviso}</p>}
+          {matches.some((m) => !isOwned(m.id)) && <p className="px-6 pb-3 text-[13px] text-[var(--buky-muted)]">{freeMode ? pt.fotos.amostraAvisoGratis : pt.fotos.amostraAviso}</p>}
           {selecting && <p className="px-6 pb-3 text-[13px] text-[var(--buky-muted)]">{pt.fotos.toqueParaEscolher}</p>}
           <div className="grid grid-cols-3 gap-[2px]">
             {pageSlice(matches, shown).map((m, i) => {
@@ -394,6 +393,11 @@ export default function Fotos() {
               </>
             ) : (
               <>
+                {freeMode && (
+                  <button type="button" className="buky-btn" disabled={downloading} onClick={() => void baixar(open)}>
+                    <Download size={18} /> {downloading ? pt.fotos.baixando : pt.fotos.baixarGratis}
+                  </button>
+                )}
                 {gift?.kind === "available" && (
                   <div>
                     <button type="button" className="buky-btn buky-btn-light" disabled={paying || downloading} onClick={() => setCourtesy(open)}>
@@ -408,14 +412,6 @@ export default function Fotos() {
                       <ShoppingBag size={18} /> {paying ? pt.fotos.abrindoPagamento : pt.fotos.comprarEsta(brl(price))}
                     </button>
 
-                  </div>
-                )}
-                {buyOnWeb && (
-                  <div>
-                    <button type="button" className="buky-btn" onClick={abrirCompraNoSite}>
-                      <ExternalLink size={18} /> {pt.fotos.comprarNoSite}
-                    </button>
-                    <p className="mt-2 text-center text-xs text-[var(--buky-muted)]">{pt.fotos.comprarNoSiteTexto}</p>
                   </div>
                 )}
                 {gift?.kind === "progress" && (
@@ -435,7 +431,7 @@ export default function Fotos() {
                     {pt.fotos.cortesiaUsada(fmtDate(gift.nextAt, { day: "2-digit", month: "2-digit", year: "numeric" }))}
                   </p>
                 )}
-                {isAdmin && (
+                {isAdmin && !freeMode && (
                   <button type="button" className="w-full py-2 text-sm text-[var(--buky-muted)] underline" disabled={downloading} onClick={() => void baixar(open)}>
                     {pt.fotos.baixarAdmin}
                   </button>
