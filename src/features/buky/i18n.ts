@@ -424,6 +424,8 @@ export const pt = {
     concluirCompra: "Concluir a compra das fotos",
     recargasMultiplas: "Para cobrir o valor, faça mais de uma recarga de até R$ 200.",
     comprarEsta: (preco: string) => `Comprar esta foto · ${preco}`,
+    comprarNoSite: "Comprar no site 3buk.com",
+    comprarNoSiteTexto: "No app, as fotos são compradas no site, com o seu saldo 3buk e a mesma conta.",
     comprarVarias: (n: number, preco: string) => `Comprar ${n} ${n === 1 ? "foto" : "fotos"} · ${preco}`,
     selecionar: "Selecionar várias",
     cancelarSelecao: "Cancelar seleção",
@@ -552,6 +554,7 @@ export const pt = {
     saldo: "Saldo",
     saldoTexto: (preco: string) =>
       `Use para comprar fotos (${preco} cada) quando acabarem as grátis. O saldo não vence.`,
+    saldoTextoApp: "Use para reservar vagas em eventos. O saldo não vence.",
     recarregar: "Recarregar",
     devolucao: "Para pedir devolução de uma recarga, fale com a 3buk.",
     fotosGratis: "Fotos grátis neste ano",

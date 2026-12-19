@@ -114,7 +114,7 @@ export default function Saldo() {
           <Wallet size={14} /> {W.saldo}
         </p>
         <p className="font-buky-xcond mt-2 text-[clamp(48px,15vw,60px)] leading-none">{brl(w.balance_cents)}</p>
-        {PAYMENTS_ENABLED && <p className="mt-2 text-[13px] text-[var(--buky-muted)]">{W.saldoTexto(brl(w.photo_price_cents))}</p>}
+        {PAYMENTS_ENABLED && <p className="mt-2 text-[13px] text-[var(--buky-muted)]">{IS_NATIVE ? W.saldoTextoApp : W.saldoTexto(brl(w.photo_price_cents))}</p>}
         {TOPUPS_ENABLED ? <>
         <p className="buky-label mt-5 text-[var(--buky-muted)]">{W.recarregar}</p>
         {!PAYMENTS_ENABLED && <p className="mt-2 text-sm">Use seu saldo para reservar vagas em eventos.</p>}

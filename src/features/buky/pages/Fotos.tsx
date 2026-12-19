@@ -20,6 +20,7 @@ import { savePhoto } from "@/lib/savePhoto";
 import { clearPendingPhotoPurchase, readPendingPhotoPurchase, writePendingPhotoPurchase, type PendingPhotoPurchase } from "@/lib/pendingPhotoPurchase";
 import { pageSlice } from "../lib/listPage";
 
+const PHOTO_WEB_URL = "https://www.3buk.com/app/fotos";
 const DRIVE_URL = "https://drive.google.com/drive/folders/1fgjMr5gKO2aDpTvbeYVio_HtbF-IX4tI";
 
 /**
@@ -219,6 +220,11 @@ export default function Fotos() {
   };
   const price = photoStatus?.priceCents ?? 0;
   const canBuy = PHOTO_SALES_ENABLED && price > 0;
+  // Google Play y la App Store exigen su propia facturación para contenido digital comprado
+  // dentro de la app. En Android e iPhone las fotos se compran en el sitio; la app solo enlaza.
+  const buyInApp = canBuy && !IS_NATIVE;
+  const buyOnWeb = canBuy && IS_NATIVE;
+  const abrirCompraNoSite = () => window.location.assign(PHOTO_WEB_URL);
   const gift = photoStatus ? courtesyState(photoStatus) : null;
 
   if (!SHOW_FACE_SEARCH) {
@@ -242,7 +248,7 @@ export default function Fotos() {
       <ScreenHeader title={pt.fotos.titulo} />
       <p className="px-6 pt-3 text-[16px] text-[var(--buky-muted)]">{pt.fotos.sub}</p>
       {params.get("compra") === "saldo" && <p className="px-6 pt-3">{pt.fotos.compraSaldoAviso}</p>}
-      {pending && <div className="mx-6 mt-4 rounded-xl border border-[var(--buky-line)] p-4">
+      {pending && !IS_NATIVE && <div className="mx-6 mt-4 rounded-xl border border-[var(--buky-line)] p-4">
         <p className="font-semibold">{pt.fotos.compraPendente}</p>
         <div className="mt-2 flex flex-wrap gap-2">{pending.photos.map(p => p.preview_url && <img key={p.id} src={p.preview_url} alt="" className="h-16 w-16 object-cover" />)}</div>
         <button type="button" className="buky-btn mt-3" disabled={paying} onClick={() => void pagar(pending)}>{pt.fotos.pagarSaldo(brl(pending.amountCents))}</button>
@@ -317,7 +323,7 @@ export default function Fotos() {
         <>
           <div className="flex items-center justify-between px-6 pb-3 pt-6">
             <p className="buky-label text-[var(--buky-muted)]">{pt.fotos.suasFotos}</p>
-            {canBuy && matches.length > 1 ? (
+            {buyInApp && matches.length > 1 ? (
               <button type="button" className="py-1 text-sm font-semibold text-[var(--buky-neon)]" onClick={() => { setSelecting((v) => !v); setSelected([]); }}>
                 {selecting ? pt.fotos.cancelarSelecao : pt.fotos.selecionar}
               </button>
@@ -396,12 +402,20 @@ export default function Fotos() {
                     <p className="mt-2 text-center text-xs text-[var(--buky-muted)]">{pt.fotos.cortesiaRestam(gift.remaining)}</p>
                   </div>
                 )}
-                {canBuy && (
+                {buyInApp && (
                   <div>
                     <button type="button" className="buky-btn" disabled={paying || downloading} onClick={() => void comprar([open.id])}>
                       <ShoppingBag size={18} /> {paying ? pt.fotos.abrindoPagamento : pt.fotos.comprarEsta(brl(price))}
                     </button>
 
+                  </div>
+                )}
+                {buyOnWeb && (
+                  <div>
+                    <button type="button" className="buky-btn" onClick={abrirCompraNoSite}>
+                      <ExternalLink size={18} /> {pt.fotos.comprarNoSite}
+                    </button>
+                    <p className="mt-2 text-center text-xs text-[var(--buky-muted)]">{pt.fotos.comprarNoSiteTexto}</p>
                   </div>
                 )}
                 {gift?.kind === "progress" && (
