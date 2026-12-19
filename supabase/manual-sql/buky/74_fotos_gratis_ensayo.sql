@@ -161,8 +161,8 @@ BEGIN
   IF v_user IS NULL THEN RAISE EXCEPTION 'DRYRUN74_FAIL sin datos: falta atleta no admin con tres fotos publicadas reconocidas y no descargadas'; END IF;
   v_ids := v_ids[1:3];
   PERFORM pg_catalog.set_config('request.jwt.claim.sub', v_user::text, true);
-  -- Sin CPF: en modo gratis debe pasar igual.
-  UPDATE public.user_private SET cpf = NULL WHERE user_id = v_user;
+  -- Sin CPF (la columna no admite NULL: se borra la fila dentro de la transacción de ensayo): en modo gratis debe pasar igual.
+  DELETE FROM public.user_private WHERE user_id = v_user;
 
   -- 1) Modo gratis activo: estado sin precio y descarga sin CPF ni cobro.
   UPDATE public.app_settings SET value = '1'::jsonb WHERE key = 'buky_photos_free_mode';
