@@ -422,6 +422,7 @@ export interface FreeMark {
 }
 
 export interface FreeSessionEvaluation {
+  markedM: number;
   status: "valid" | "invalid";
   reason: SessionInvalidReason | null;
   marks: FreeMark[];
@@ -436,6 +437,8 @@ export function evaluateFreeSession(
   rules: Partial<SessionRules> = {},
   window: { from?: number; to?: number } = {},
   kmPerBuky = 1.5,
+  /** true = ese tramo cuenta como distancia recorrida pero no suma para las marcas (ya está sobre una ruta). */
+  skip?: (a: GpsReading, b: GpsReading) => boolean,
 ): FreeSessionEvaluation {
   const r = { ...DEFAULT_SESSION_RULES, ...rules };
   const interval = Number.isFinite(kmPerBuky) && kmPerBuky >= 0.5 && kmPerBuky <= 10 ? kmPerBuky : 1.5;
@@ -449,6 +452,7 @@ export function evaluateFreeSession(
   const marks: FreeMark[] = [];
   let distanceM = 0;
   let nextM = interval * 1000;
+  let markedM = 0;
   for (let i = 1; i < accepted.length; i++) {
     const a = accepted[i - 1];
     const b = accepted[i];
@@ -458,8 +462,10 @@ export function evaluateFreeSession(
         speed === null || speed < r.speedMinKmh || speed > r.speedMaxKmh) continue;
     const segmentM = haversineMeters(a.lat, a.lon, b.lat, b.lon);
     validSegments.push([a, b]);
-    while (segmentM > 0 && distanceM + segmentM >= nextM) {
-      const fraction = (nextM - distanceM) / segmentM;
+    distanceM += segmentM;
+    if (skip?.(a, b)) continue;
+    while (segmentM > 0 && markedM + segmentM >= nextM) {
+      const fraction = (nextM - markedM) / segmentM;
       marks.push({
         kmMark: Math.round(nextM / 10) / 100,
         at: Math.round(a.fixTime + fraction * (b.fixTime - a.fixTime)),
@@ -470,7 +476,7 @@ export function evaluateFreeSession(
       });
       nextM += interval * 1000;
     }
-    distanceM += segmentM;
+    markedM += segmentM;
   }
   return {
     status: base.status,
@@ -478,6 +484,8 @@ export function evaluateFreeSession(
     marks,
     stats: { ...base.stats, distanceM: Math.round(distanceM) },
     validSegments,
+    /** Metros que suman para las marcas (lo recorrido fuera de ruta). */
+    markedM,
   };
 }
 
@@ -532,4 +540,41 @@ export class BikeDetector {
     this.stepsAtStart = steps;
     return true;
   }
+}
+
+// ---------------------------------------------------------------- libre + ruta en un mismo entrenamiento
+
+/** Distancia máxima al trazo para considerar que el atleta va "sobre la ruta". */
+export const ON_ROUTE_M = 60;
+
+/**
+ * Devuelve si una posición está sobre alguno de los trazos (a menos de `radiusM`).
+ * Precalcula una rejilla: la app lo consulta en cada lectura y el servidor miles de veces.
+ */
+export function routeMask(traces: { lat: number; lon: number }[][], radiusM = ON_ROUTE_M): (lat: number, lon: number) => boolean {
+  const cell = 0.0001; // ~11 m
+  const cells = new Set<string>();
+  const stamp = (lat: number, lon: number) => {
+    const dy = Math.ceil(radiusM / 111_000 / cell);
+    const kx = 111_000 * Math.max(0.2, Math.cos(toRad(lat)));
+    const dx = Math.ceil(radiusM / kx / cell);
+    const cy = Math.floor(lat / cell);
+    const cx = Math.floor(lon / cell);
+    for (let y = -dy; y <= dy; y++) {
+      for (let x = -dx; x <= dx; x++) {
+        if (Math.hypot(y * cell * 111_000, x * cell * kx) <= radiusM) cells.add(`${cx + x},${cy + y}`);
+      }
+    }
+  };
+  for (const trace of traces) {
+    for (let i = 0; i < trace.length; i++) {
+      const a = trace[i];
+      stamp(a.lat, a.lon);
+      const b = trace[i + 1];
+      if (!b) continue;
+      const steps = Math.ceil(haversineMeters(a.lat, a.lon, b.lat, b.lon) / 20);
+      for (let s = 1; s < steps; s++) stamp(a.lat + ((b.lat - a.lat) * s) / steps, a.lon + ((b.lon - a.lon) * s) / steps);
+    }
+  }
+  return (lat, lon) => cells.has(`${Math.floor(lon / cell)},${Math.floor(lat / cell)}`);
 }

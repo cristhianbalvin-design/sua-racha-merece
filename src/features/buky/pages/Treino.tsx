@@ -90,7 +90,7 @@ export default function Treino() {
   }
 
   const live = t.passes.length;
-  const remaining = t.points.length - t.visited.length;
+  const remaining = t.points.filter((p) => !t.visited.includes(p.id)).length;
   const elapsed = t.startedAt ? Math.max(0, Math.floor((now - t.startedAt) / 1000)) : 0;
   const v = t.speedKmh;
   const min = speed?.min ?? 6;
@@ -173,10 +173,10 @@ export default function Treino() {
           </div>
         </div>
         {t.mode === "free" && confirmedToday + live < t.rules.daily_cap && <div className="mt-3">
-          <div className="h-2 w-full overflow-hidden rounded-full bg-[#1c1c1c]" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((t.distanceM % (t.rules.free_km_per_buky * 1000)) / (t.rules.free_km_per_buky * 10))}>
-            <div className="h-full rounded-full bg-[var(--buky-neon)]" style={{ width: `${(t.distanceM % (t.rules.free_km_per_buky * 1000)) / (t.rules.free_km_per_buky * 10)}%` }} />
+          <div className="h-2 w-full overflow-hidden rounded-full bg-[#1c1c1c]" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(((t.markDistanceM ?? t.distanceM) % (t.rules.free_km_per_buky * 1000)) / (t.rules.free_km_per_buky * 10))}>
+            <div className="h-full rounded-full bg-[var(--buky-neon)]" style={{ width: `${((t.markDistanceM ?? t.distanceM) % (t.rules.free_km_per_buky * 1000)) / (t.rules.free_km_per_buky * 10)}%` }} />
           </div>
-          <p className="mt-1.5 text-sm text-[var(--buky-muted)]">Faltam {((t.rules.free_km_per_buky * 1000 - t.distanceM % (t.rules.free_km_per_buky * 1000)) / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1, minimumFractionDigits: 1 })} km para o próximo Buky</p>
+          <p className="mt-1.5 text-sm text-[var(--buky-muted)]">Faltam {((t.rules.free_km_per_buky * 1000 - (t.markDistanceM ?? t.distanceM) % (t.rules.free_km_per_buky * 1000)) / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1, minimumFractionDigits: 1 })} km para o próximo Buky</p>
         </div>}
         {zone === "slow" && <p className="mt-2 text-[13px] text-[#ffb020]">{pt.treino.acelere(min)}</p>}
         {(bikeWarn > 0 || t.bikeWarnings > 0) && (

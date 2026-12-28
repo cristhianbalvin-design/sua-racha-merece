@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 const assertEquals = (a: unknown, b: unknown) => assert.deepEqual(a, b);
 const assertThrows = (fn: () => unknown, cls: new (...args: never[]) => Error, msg?: string) =>
   assert.throws(fn, (e: Error) => e instanceof cls && (msg === undefined || e.message === msg));
-import { BadRequest, buildFinalize, encodeTrack, gzipJson, parseCloseRequest, rulesFromSettings } from "./logic.ts";
+import { BadRequest, buildFinalize, encodeTrack, gzipJson, parseCloseRequest, rulesFromSettings, toEnginePoints } from "./logic.ts";
 
 const SID = "5e000000-0000-0000-0000-000000000001";
 const M = 1 / 111_320;
@@ -103,4 +103,20 @@ Deno.test("entrenamiento libre produce marcas y usa distancia decimal", () => {
 Deno.test("polyline codifica puntos conocidos", () => {
   const { readings } = parseCloseRequest({ session_id: SID, readings: [[0,T0,T0,38.5,-120.2,5,0],[1,T0+1000,T0+1000,40.7,-120.95,5,0],[2,T0+2000,T0+2000,43.252,-126.453,5,0]] });
   assertEquals(encodeTrack(readings), "_p~iF~ps|U_ulLnnqC_mqNvxq`@");
+});
+
+Deno.test("libre + ruta: sobre el trazo cuentan los puntos y fuera de él la distancia", () => {
+  const sid = "5e000000-0000-0000-0000-0000000000d1";
+  const m = 1 / 111_320;
+  const readings = Array.from({ length: 721 }, (_, s) => [s, s * 1000, s * 1000, -22.9 - s * (10 / 3.6) * m, -43.1, 5, 0]);
+  const parsed = parseCloseRequest({ session_id: sid, readings });
+  const points = toEnginePoints([{ id: sid, label: "P1", lat: -22.902, lon: -43.1, radius_m: 50 }]);
+  const base = { sessionId: sid, userId: sid, startedAt: 0, now: 800_000, points, readings: parsed.readings,
+    rules: rulesFromSettings([{ key: "buky_free_km_per_buky", value: 0.5 }]), trackPath: null,
+    traces: [[{ lat: -22.9, lon: -43.1 }, { lat: -22.909, lon: -43.1 }]] };
+  const passes = (p: Record<string, unknown>) => p.p_passes as { km_mark?: number; point_id?: string }[];
+  const mixed = passes(buildFinalize({ ...base, mode: "route", freeAllowed: true }).params);
+  if (mixed.filter((p) => p.point_id).length !== 1) throw new Error("falta el punto de ruta");
+  if (mixed.filter((p) => p.km_mark).length !== 1) throw new Error("falta la marca fuera de ruta");
+  if (passes(buildFinalize({ ...base, mode: "route" }).params).some((p) => p.km_mark)) throw new Error("marca sin permiso");
 });

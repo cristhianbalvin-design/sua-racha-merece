@@ -675,6 +675,7 @@ export const pt = {
       points_count: "O caminho precisa de mais Bukys: alongue o percurso.",
       point_outside_city: "Há um ponto fora da sua cidade.",
       too_many_routes: "Você já tem o máximo de rotas ativas.",
+      city_routes_disabled: "A criação de rotas ainda não está liberada nesta cidade.",
     } as Record<string, string>,
   },
 

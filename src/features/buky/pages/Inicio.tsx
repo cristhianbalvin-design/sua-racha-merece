@@ -125,7 +125,7 @@ export default function Inicio() {
     }
     setStarting(true);
     try {
-      await training.start(user.id, mode === "free" ? null : route, city?.name ?? "", status ? { ...status.rules, sessions_limited: !status.tester, daily_cap: status.bukys_max, bukys_today: status.bukys_today } : undefined);
+      await training.start(user.id, mode === "free" ? null : route, city?.name ?? "", status ? { ...status.rules, sessions_limited: !status.tester, daily_cap: status.bukys_max, bukys_today: status.bukys_today } : undefined, { officialRoutes: official, freeAllowed: status?.free_enabled });
       setAskStart(false);
       navigate("/app/treino");
     } catch (e) {

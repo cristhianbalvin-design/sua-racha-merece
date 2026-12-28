@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { listSponsors, saveSponsor, type Sponsor } from "./adminApi";
 import { useAllCities } from "../lib/hooks";
 import { AdminCityPicker, Badge, btnGhost, btnPrimary, card, Field, inputCls } from "./ui";
+import { squareAvatar } from "../lib/avatarImage";
 import { emailValid, instagramLink, mapsLink, mapsValid, phoneValid, whatsappLink } from "../lib/sponsorContact";
 
 export default function AdminPatrocinadores() {
@@ -21,6 +22,39 @@ export default function AdminPatrocinadores() {
   const city = cities.data?.find((c) => c.code === edit?.city_code) ?? null;
   const openEdit = (s: Partial<Sponsor>) => { setEdit(s); setPhysical(s.city_code != null); };
   const [shown, setShown] = useState(25);
+
+  const [uploading, setUploading] = useState(false);
+  const uploadLogo = async (file: File) => {
+    setUploading(true);
+    try {
+      const jpg = await squareAvatar(file);
+      const path = `sponsors/${crypto.randomUUID()}.jpg`;
+      const { error } = await supabase.storage.from("shop-images").upload(path, jpg, { contentType: "image/jpeg" });
+      if (error) throw error;
+      const { data } = supabase.storage.from("shop-images").getPublicUrl(path);
+      setEdit((s) => (s ? { ...s, logo_url: data.publicUrl } : s));
+      toast.success("Foto carregada. Salve o parceiro para aplicar.");
+    } catch {
+      toast.error("Não foi possível carregar a foto. Use uma imagem JPG ou PNG.");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const remove = async (s: Sponsor) => {
+    if (!confirm(`Excluir o parceiro "${s.name}"? Esta ação não pode ser desfeita.`)) return;
+    const { error } = await supabase.rpc("admin_buky_sponsor_delete", { p_id: s.id });
+    if (error) {
+      toast.error(error.message.includes("sponsor_in_use")
+        ? "Este parceiro tem cupons, descontos, sorteios ou equipe: desative-o em EDITAR."
+        : "Não foi possível excluir o parceiro.");
+      return;
+    }
+    toast.success("Parceiro excluído.");
+    if (edit?.id === s.id) setEdit(null);
+    if (team?.id === s.id) setTeam(null);
+    await qc.invalidateQueries({ queryKey: ["admin-buky", "sponsors"] });
+  };
 
   const save = async () => {
     if (!edit?.name || edit.name.trim().length < 2)
@@ -81,7 +115,15 @@ export default function AdminPatrocinadores() {
               onChange={(e) => setEdit({ ...edit, website: e.target.value })}
             />
           </Field>
-          <Field label="Logo (URL)">
+          <Field label="Foto / logo" hint="Envie uma imagem (recorte quadrado) ou cole o endereço.">
+            <input
+              type="file"
+              accept="image/*"
+              aria-label="Enviar foto do parceiro"
+              disabled={uploading}
+              className="mb-1 block w-full text-xs"
+              onChange={(e) => { const f = e.target.files?.[0]; if (f) void uploadLogo(f); e.target.value = ""; }}
+            />
             <input
               className={inputCls}
               value={edit.logo_url ?? ""}
@@ -127,7 +169,7 @@ export default function AdminPatrocinadores() {
             Ativo
           </label>
           <div className="flex gap-2 md:col-span-4">
-            <button type="button" className={btnPrimary} onClick={save}>
+            <button type="button" className={btnPrimary} onClick={save} disabled={uploading}>
               <Save size={14} /> SALVAR
             </button>
             <button
@@ -194,6 +236,9 @@ export default function AdminPatrocinadores() {
                   onClick={() => openEdit(s)}
                 >
                   EDITAR
+                </button>
+                <button type="button" className={btnGhost} onClick={() => void remove(s)}>
+                  EXCLUIR
                 </button>
               </div>
             ))}

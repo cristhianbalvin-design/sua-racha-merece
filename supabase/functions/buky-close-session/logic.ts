@@ -5,6 +5,7 @@ import {
   DEFAULT_SESSION_RULES,
   evaluateSession,
   evaluateFreeSession,
+  routeMask,
   type GpsReading,
   type SessionEvaluation,
   type SessionRules,
@@ -141,6 +142,10 @@ export function buildFinalize(
     trackPath: string | null;
     info?: CloseInfo;
     mode?: "route" | "free";
+    /** Trazos de las rutas en juego: sobre ellos se cuentan los Bukys de la ruta, no los de distancia. */
+    traces?: { lat: number; lon: number }[][];
+    /** Si los tramos fuera de ruta suman Bukys por distancia (treino livre habilitado). */
+    freeAllowed?: boolean;
   },
 ): { evaluation: SessionEvaluation; params: Record<string, unknown> } {
   const maxMin = "sessionMaxMin" in args.rules ? args.rules.sessionMaxMin : Infinity;
@@ -151,8 +156,10 @@ export function buildFinalize(
     from: args.startedAt - 60_000, // tolerancia de reloj del teléfono
     to: limit + 120_000,
   });
+  const onRoute = routeMask(args.traces ?? []);
   const free = evaluateFreeSession(args.readings, args.rules, { from: args.startedAt - 60_000, to: limit + 120_000 },
-    "freeKmPerBuky" in args.rules ? args.rules.freeKmPerBuky : 1.5);
+    "freeKmPerBuky" in args.rules ? args.rules.freeKmPerBuky : 1.5,
+    (a, b) => onRoute((a.lat + b.lat) / 2, (a.lon + b.lon) / 2));
   const selected = args.mode === "free" ? free : evaluation;
   const s = selected.stats;
   const maxAcc = args.rules.maxAccuracyM;
@@ -176,15 +183,20 @@ export function buildFinalize(
       bike_warnings: bikeWarnings,
       free_km_per_buky: "freeKmPerBuky" in args.rules ? args.rules.freeKmPerBuky : 1.5,
     },
-    p_passes: args.mode === "free" ? free.marks.map((p) => ({ km_mark: p.kmMark, passed_at: new Date(p.at).toISOString(), accuracy_m: p.accuracyM, speed_kmh: p.speedKmh, valid: p.valid, reject_reason: p.rejectReason })) : evaluation.passes.map((p) => ({
-      point_id: p.pointId,
-      passed_at: new Date(p.at).toISOString(),
-      distance_m: p.distanceM,
-      accuracy_m: p.accuracyM,
-      speed_kmh: p.speedKmh,
-      valid: p.valid,
-      reject_reason: p.rejectReason,
-    })),
+    p_passes: [
+      ...(args.mode === "free" || args.freeAllowed
+        ? free.marks.map((p) => ({ km_mark: p.kmMark, passed_at: new Date(p.at).toISOString(), accuracy_m: p.accuracyM, speed_kmh: p.speedKmh, valid: p.valid, reject_reason: p.rejectReason }))
+        : []),
+      ...evaluation.passes.map((p) => ({
+        point_id: p.pointId,
+        passed_at: new Date(p.at).toISOString(),
+        distance_m: p.distanceM,
+        accuracy_m: p.accuracyM,
+        speed_kmh: p.speedKmh,
+        valid: p.valid,
+        reject_reason: p.rejectReason,
+      })),
+    ],
     p_track_path: args.trackPath,
     p_polyline: encodeTrack(free.validSegments.flatMap(([a, b]) => [a, b])),
   };

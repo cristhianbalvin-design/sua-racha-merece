@@ -5,9 +5,19 @@ export const HEAT_CELL_DEGREES = 0.0003;
 export const HEAT_MAX_ACCURACY_M = 25;
 export type HeatFix = { lat: number; lon: number; acc: number };
 export type HeatCell = { x: number; y: number; hits: number };
-export function trackToHeatCells(points: HeatFix[]): HeatCell[] {
+/** Metros que se omiten al inicio y al final de cada recorrido (suele ser la casa del atleta). */
+export const HEAT_TRIM_M = 200;
+function trimEnds(points: HeatFix[], trimM: number): HeatFix[] {
+  if (trimM <= 0 || points.length === 0) return points;
+  const first = points[0], last = points[points.length - 1];
+  const far = (a: HeatFix, b: HeatFix) =>
+    Math.hypot((a.lat - b.lat) * 111_000, (a.lon - b.lon) * 111_000 * Math.cos(a.lat * Math.PI / 180)) > trimM;
+  return points.filter((p) => far(p, first) && far(p, last));
+}
+export function trackToHeatCells(points: HeatFix[], trimM = HEAT_TRIM_M): HeatCell[] {
   const cells = new Map<string, HeatCell>();
-  for (const p of points) {
+  const usable = points.filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon) && p.acc <= HEAT_MAX_ACCURACY_M);
+  for (const p of trimEnds(usable, trimM)) {
     if (
       !Number.isFinite(p.lat) || !Number.isFinite(p.lon) ||
       !Number.isFinite(p.acc) || p.acc < 0 || p.acc > HEAT_MAX_ACCURACY_M ||

@@ -23,6 +23,9 @@ export interface TrainingMeta {
   /** Trazo de la ruta (para dibujarlo en el mapa del entrenamiento). */
   path?: { lat: number; lon: number }[] | null;
   startedAt: number;
+  /** Trazos en juego (para no contar distancia sobre una ruta) y si fuera de ruta suma por distancia. */
+  traces?: { lat: number; lon: number }[][];
+  freeAllowed?: boolean;
   /** running: registrando; pending: terminado, falta enviarlo al servidor. */
   phase: "running" | "pending";
   endedAt?: number;
