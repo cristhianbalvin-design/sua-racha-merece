@@ -146,6 +146,7 @@ export default function AdminRotas() {
 
   const save = async () => {
     if (!draft) return;
+    if (!Number.isFinite(draft.everyM) || draft.everyM < 50 || draft.everyM > 5000 || !Number.isFinite(draft.radiusM) || draft.radiusM < 20 || draft.radiusM > 200) return toast.error("Confira a distância (50 a 5000 m) e o raio (20 a 200 m).");
     if (!draft.city) return toast.error("Escolha a cidade da rota.");
     if (draft.name.trim().length < 3) return toast.error("O nome precisa ter pelo menos 3 letras.");
     if (placed.bukys.length < 1) return toast.error("Desenhe um caminho mais longo: ainda não há Bukys.");
@@ -263,7 +264,8 @@ export default function AdminRotas() {
                 step={10}
                 className={inputCls}
                 value={draft.everyM}
-                onChange={(e) => setDraft({ ...draft, everyM: Math.min(5000, Math.max(50, Number(e.target.value) || 200)) })}
+                onChange={(e) => setDraft({ ...draft, everyM: Number(e.target.value) })}
+                onBlur={() => setDraft((d) => d && { ...d, everyM: Math.min(5000, Math.max(50, d.everyM || 50)) })}
               />
             </Field>
             <Field label="Raio de cada Buky (m)">
@@ -274,7 +276,8 @@ export default function AdminRotas() {
                 step={5}
                 className={inputCls}
                 value={draft.radiusM}
-                onChange={(e) => setDraft({ ...draft, radiusM: Math.min(200, Math.max(20, Number(e.target.value) || 50)) })}
+                onChange={(e) => setDraft({ ...draft, radiusM: Number(e.target.value) })}
+                onBlur={() => setDraft((d) => d && { ...d, radiusM: Math.min(200, Math.max(20, d.radiusM || 20)) })}
               />
             </Field>
           </div>
