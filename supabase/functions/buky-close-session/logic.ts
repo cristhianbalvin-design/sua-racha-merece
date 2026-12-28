@@ -99,7 +99,7 @@ export function rulesFromSettings(rows: { key: string; value: unknown }[]): Clos
     bikeWindowNoStepsS: get("buky_bike_window_nosteps_s", d.bikeWindowNoStepsS),
     sessionMaxMin: get("buky_session_max_min", 60),
     bikeWarningsToStop: get("buky_bike_warnings_to_stop", 3),
-    freeKmPerBuky: (() => { const n = get("buky_free_km_per_buky", 1.5); return n >= 0.5 && n <= 10 ? n : 1.5; })(),
+    freeKmPerBuky: (() => { const n = get("buky_free_km_per_buky", 1.5); return n >= 0.1 && n <= 10 ? n : 1.5; })(),
   };
 }
 

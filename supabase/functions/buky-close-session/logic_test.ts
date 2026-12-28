@@ -97,7 +97,7 @@ Deno.test("entrenamiento libre produce marcas y usa distancia decimal", () => {
   assertEquals(marks.map((m) => m.km_mark), [1.5, 3]);
   assertEquals(marks.every((m) => m.valid), true);
   assertEquals(typeof params.p_polyline, "string");
-  assertEquals(rulesFromSettings([{ key: "buky_free_km_per_buky", value: 0.1 }]).freeKmPerBuky, 1.5);
+  assertEquals(rulesFromSettings([{ key: "buky_free_km_per_buky", value: 0.09 }]).freeKmPerBuky, 1.5);
 });
 
 Deno.test("polyline codifica puntos conocidos", () => {
@@ -119,4 +119,10 @@ Deno.test("libre + ruta: sobre el trazo cuentan los puntos y fuera de él la dis
   if (mixed.filter((p) => p.point_id).length !== 1) throw new Error("falta el punto de ruta");
   if (mixed.filter((p) => p.km_mark).length !== 1) throw new Error("falta la marca fuera de ruta");
   if (passes(buildFinalize({ ...base, mode: "route" }).params).some((p) => p.km_mark)) throw new Error("marca sin permiso");
+});
+
+Deno.test("distância livre aceita 0,45 km e respeita os limites", () => {
+  for (const [value, expected] of [[0.1, 0.1], [0.45, 0.45], [10, 10], [0.09, 1.5], [10.01, 1.5]]) {
+    assertEquals(rulesFromSettings([{ key: "buky_free_km_per_buky", value }]).freeKmPerBuky, expected);
+  }
 });

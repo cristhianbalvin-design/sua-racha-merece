@@ -12,7 +12,7 @@ import { patrocinio3buk as texto3buk } from "../i18n";
 import { brasiliaMonthLeft, faltamDias, useKitStatus, useSponsorshipStatus } from "../lib/sponsorship3buk";
 
 /**
- * Kit 3buk abierto con 100 Bukys encontrados; Patrocínio 3buk por invitación.
+ * Kit 3buk abierto con el mínimo configurado de Bukys encontrados; Patrocínio 3buk por invitación.
  * Si llega desde Fotos con una foto, la pasa a la campaña elegida.
  */
 export default function Patrocinio() {

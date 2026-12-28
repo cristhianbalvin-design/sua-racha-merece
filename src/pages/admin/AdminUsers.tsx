@@ -6,6 +6,7 @@ import { apiGetUsers, apiToggleUserStatus, apiDeleteUser } from '@/lib/mockApi';
 import { toast } from 'sonner';
 import { User } from '@/data/mockData';
 import { buildUsersCsv } from '@/lib/csv';
+import { formatBirthDate, matchesBirthday, type BirthdayFilter } from '@/lib/birthDate';
 import { AdminUserSportProfileSection } from '@/components/admin/AdminUserSportProfileSection';
 import AdminPageHeader from '@/components/admin/AdminPageHeader';
 
@@ -13,6 +14,7 @@ const spring = { type: "spring" as const, duration: 0.4, bounce: 0 };
 
 const AdminUsers = () => {
   const [userList, setUserList] = useState<User[]>([]);
+  const [birthdayFilter, setBirthdayFilter] = useState<BirthdayFilter>('all');
   const [statusFilter, setStatusFilter] = useState('');
   const [stateFilter, setStateFilter] = useState('');
   const [cityFilter, setCityFilter] = useState('');
@@ -52,7 +54,9 @@ const AdminUsers = () => {
   const statuses = Array.from(new Set(userList.map(u => u.userStatus))).filter(Boolean);
   const plans = Array.from(new Set(userList.map(u => u.plan))).filter(Boolean);
 
+  const now = new Date();
   const filteredUsers = userList.filter(user => {
+    if (!matchesBirthday(user.birthDate, birthdayFilter, now)) return false;
     if (statusFilter && user.userStatus !== statusFilter) return false;
     if (stateFilter && user.country !== stateFilter) return false;
     if (cityFilter && user.city !== cityFilter) return false;
@@ -125,6 +129,11 @@ const AdminUsers = () => {
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+        <select aria-label="Aniversário" value={birthdayFilter} onChange={e => setBirthdayFilter(e.target.value as BirthdayFilter)} className="bg-card border border-border text-sm rounded-lg px-3 py-2 text-foreground">
+          <option value="all">Aniversário (Todos)</option>
+          <option value="today">Aniversariantes de hoje</option>
+          <option value="month">Aniversariantes deste mês</option>
+        </select>
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
@@ -182,6 +191,7 @@ const AdminUsers = () => {
                   <PlanBadge plan={user.plan} />
                 </div>
                 <p className="text-xs text-muted-foreground">{user.city} · {user.country}</p>
+                <p className="text-xs text-muted-foreground">Nascimento: {formatBirthDate(user.birthDate) || "—"}</p>
                 {user.email && (
                   <p className="text-xs text-muted-foreground/60 mt-0.5">{user.email}</p>
                 )}
@@ -304,6 +314,10 @@ const AdminUsers = () => {
               </div>
               <div className="space-y-4">
                 <div className="grid grid-cols-2 gap-4">
+                  <div className="bg-background rounded-xl p-3">
+                    <p className="text-xs text-muted-foreground mb-1">Data de nascimento</p>
+                    <p className="font-bold text-sm text-foreground">{formatBirthDate(selectedUser.birthDate) || "—"}</p>
+                  </div>
                   <div className="bg-background rounded-xl p-3">
                     <p className="text-xs text-muted-foreground mb-1">Status</p>
                     <p className="font-bold text-sm text-foreground">{selectedUser.userStatus}</p>

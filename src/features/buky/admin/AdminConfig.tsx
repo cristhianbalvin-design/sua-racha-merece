@@ -51,7 +51,7 @@ export default function AdminConfig() {
     const raw = draft[s.key];
     if (raw === undefined) return;
     const value = typeof s.value === "number" || s.key === "buky_free_km_per_buky" ? Number(raw) : raw;
-    if (s.key === "buky_free_km_per_buky" && (!Number.isFinite(value as number) || (value as number) < 0.5 || (value as number) > 10)) return toast.error("Informe um valor entre 0,5 e 10 km.");
+    if (s.key === "buky_free_km_per_buky" && (!Number.isFinite(value as number) || (value as number) < 0.1 || (value as number) > 10)) return toast.error("Informe um valor entre 0,1 e 10 km.");
     if (typeof s.value === "number" && !Number.isFinite(value as number)) return toast.error("Valor inválido.");
     try {
       await saveSetting(s.key, value);
@@ -76,8 +76,8 @@ export default function AdminConfig() {
         </div>
         <input
           type={s.key === "buky_free_km_per_buky" ? "number" : "text"}
-          step={s.key === "buky_free_km_per_buky" ? 0.1 : undefined}
-          min={s.key === "buky_free_km_per_buky" ? 0.5 : undefined}
+          step={s.key === "buky_free_km_per_buky" ? 0.01 : undefined}
+          min={s.key === "buky_free_km_per_buky" ? 0.1 : undefined}
           max={s.key === "buky_free_km_per_buky" ? 10 : undefined}
           className={inputCls.replace("w-full", "") + " w-36 shrink-0"}
           value={draft[s.key] ?? String(s.value ?? "")}

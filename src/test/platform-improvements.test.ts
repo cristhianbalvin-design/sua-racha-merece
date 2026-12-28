@@ -23,7 +23,7 @@ const user: User = {
 describe('platform improvements', () => {
   it('exports the expected user fields and escapes CSV values', () => {
     const csv = buildUsersCsv([user]);
-    expect(csv).toContain('"Nome","Email","Cidade","Estado","Data de registro"');
+    expect(csv).toContain('"Nome","Email","Cidade","Estado","Data de nascimento","Data de registro"');
     expect(csv).toContain('"Ana ""Runner"" Silva","ana@example.com","São Paulo","SP"');
   });
 
