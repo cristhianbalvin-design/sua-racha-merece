@@ -175,11 +175,7 @@ const AdminUsers = () => {
                   {user.athleteNumber ? `#${user.athleteNumber}` : '—'}
                 </span>
               </div>
-              <img
-                src={user.avatar}
-                alt={user.name}
-                className="w-12 h-12 rounded-full object-cover img-outline flex-shrink-0"
-              />
+              <Avatar src={user.avatar} name={user.name} className="w-12 h-12 flex-shrink-0" />
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <h3 className="font-bold text-foreground">{user.name}</h3>
@@ -297,7 +293,7 @@ const AdminUsers = () => {
             </button>
             <div className="p-6">
               <div className="flex items-center gap-4 mb-6">
-                <img src={selectedUser.avatar} alt={selectedUser.name} className="w-20 h-20 rounded-full object-cover img-outline" />
+                <Avatar key={selectedUser.id} src={selectedUser.avatar} name={selectedUser.name} className="w-20 h-20" />
                 <div>
                   <h2 className="text-xl font-bold text-foreground">{selectedUser.name}</h2>
                   {selectedUser.athleteNumber && (
@@ -344,5 +340,18 @@ const AdminUsers = () => {
     </div>
   );
 };
+
+/** Foto de perfil con iniciales cuando el usuario no tiene foto o el archivo no se puede mostrar. */
+function Avatar({ src, name, className }: { src?: string; name: string; className: string }) {
+  const [failed, setFailed] = useState(false);
+  if (!src || failed) {
+    return (
+      <span aria-label={name} className={`${className} flex items-center justify-center rounded-full bg-muted text-sm font-black text-muted-foreground`}>
+        {(name || "?").trim().charAt(0).toUpperCase()}
+      </span>
+    );
+  }
+  return <img src={src} alt={name} onError={() => setFailed(true)} className={`${className} rounded-full object-cover img-outline`} />;
+}
 
 export default AdminUsers;

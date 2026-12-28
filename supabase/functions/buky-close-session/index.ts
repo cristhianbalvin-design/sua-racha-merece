@@ -80,12 +80,26 @@ serve(async (req) => {
       });
     }
 
-    const [{ data: pointRows, error: pErr }, { data: settingRows, error: cErr }] = await Promise.all([
-      session.mode === "free" ? Promise.resolve({ data: [], error: null }) : admin.from("buky_points").select("id, label, lat, lon, radius_m").eq("route_id", session.route_id).order("seq"),
+    // En cualquier modo cuentan los puntos de las rutas oficiales activas, además de la ruta elegida.
+    const { data: official, error: rErr } = await admin.from("buky_routes").select("id").eq("kind", "official").eq("active", true);
+    if (rErr) throw rErr;
+    const routeIds = [...new Set([...(session.route_id ? [session.route_id] : []), ...(official ?? []).map((r) => r.id)])];
+    const [{ data: routeRows, error: tErr }, { data: pointRows, error: pErr }, { data: settingRows, error: cErr }, { data: freeAllowed, error: fAllowErr }] = await Promise.all([
+      admin.from("buky_routes").select("id, path").in("id", routeIds),
+      // Máximo de filas por consulta de la API: 1000.
+      admin.from("buky_points").select("id, route_id, seq, label, lat, lon, radius_m").in("route_id", routeIds).order("route_id").order("seq").range(0, 999),
       admin.from("app_settings").select("key, value").in("key", SETTINGS_KEYS),
+      admin.rpc("buky_free_allowed", { p_user_id: user.id }),
     ]);
+    if (tErr) throw tErr;
     if (pErr) throw pErr;
     if (cErr) throw cErr;
+    if (fAllowErr) throw fAllowErr;
+    const traces = (routeRows ?? []).map((r) =>
+      Array.isArray(r.path) && r.path.length > 1
+        ? (r.path as { lat: number; lon: number }[])
+        : (pointRows ?? []).filter((p) => p.route_id === r.id)
+    );
 
     // Recorrido completo al bucket privado (si falla, el cierre sigue: las pasadas quedan en la base)
     const trackPath = `${user.id}/${sessionId}.json.gz`;
@@ -103,6 +117,8 @@ serve(async (req) => {
     const { evaluation, params } = buildFinalize({
       sessionId,
       mode: session.mode,
+      traces,
+      freeAllowed: Boolean(freeAllowed),
       userId: user.id,
       startedAt: Date.parse(session.started_at),
       now: Date.now(),

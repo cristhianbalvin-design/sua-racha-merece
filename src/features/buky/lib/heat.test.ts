@@ -9,12 +9,16 @@ describe("heat grid", () => {
         { lat: -22, lon: -43, acc: 25 },
         { lat: -22, lon: -43, acc: 26 },
         { lat: NaN, lon: 1, acc: 2 },
-      ]),
+      ], 0),
     ).toEqual([{
       x: Math.floor(-43 / 0.0003),
       y: Math.floor(-22 / 0.0003),
       hits: 2,
     }]);
+  });
+  it("omits the first and last 200 m of a track", () => {
+    const line = Array.from({ length: 11 }, (_, i) => ({ lat: -22 + i * 0.0009, lon: -43, acc: 5 }));
+    expect(trackToHeatCells(line).length).toBe(5);
   });
   it("gives Bukys greater visual weight than vertices", () => {
     expect(BUKY_RADIUS).toBeGreaterThan(VERTEX_RADIUS);

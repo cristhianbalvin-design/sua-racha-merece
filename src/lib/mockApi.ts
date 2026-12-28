@@ -2,6 +2,7 @@ import { isKitStage } from "@/features/buky/lib/kitTimeline";
 import { supabase } from './supabase';
 import type { User, Campaign, Participation, Winner, HomePopup, TermsAndConditions } from '../data/mockData';
 import type { SportProfile, UserParticipationHistoryItem } from '@/types/sportProfile';
+import { squareAvatar } from "@/features/buky/lib/avatarImage";
 import { toast } from 'sonner';
 
 // Map Row to User interface
@@ -580,10 +581,17 @@ export const apiUploadEvidence = async (file: File, userId: string): Promise<str
 };
 
 export const apiUploadAvatar = async (file: File, userId: string): Promise<string | null> => {
-  const fileExt = file.name.split('.').pop();
-  const fileName = `${userId}-${Date.now()}.${fileExt}`;
-  
-  const { error } = await supabase.storage.from('avatars').upload(fileName, file, {
+  // Siempre JPEG cuadrado: una foto HEIC del iPhone no se ve en el navegador.
+  let image: File;
+  try {
+    image = await squareAvatar(file);
+  } catch (e) {
+    console.error('Avatar no convertible:', e);
+    return null;
+  }
+  const fileName = `${userId}-${Date.now()}.jpg`;
+
+  const { error } = await supabase.storage.from('avatars').upload(fileName, image, {
     cacheControl: '3600',
     upsert: false
   });

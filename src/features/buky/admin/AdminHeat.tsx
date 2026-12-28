@@ -198,8 +198,7 @@ export default function AdminHeat() {
             : heat.data.cells.length === 0
             ? (
               <p>
-                Os dados desta cidade estão protegidos pela regra de
-                privacidade.
+                Sem dados de mapa para este período. Use “Recalcular histórico”.
               </p>
             )
             : (
@@ -209,8 +208,8 @@ export default function AdminHeat() {
               </>
             )}
           <p className="text-xs text-muted-foreground">
-            Com menos de três atletas no período, células de apenas um atleta
-            ficam ocultas.
+            O mapa não inclui os primeiros e os últimos 200 m de cada treino,
+            para não revelar de onde o atleta sai e onde chega.
           </p>
         </div>
       )}

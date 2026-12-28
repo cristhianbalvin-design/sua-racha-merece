@@ -13,7 +13,7 @@ const errorMessage = (error: unknown) => {
   const message = String((error as { message?: string })?.message ?? error);
   const errors: Record<string, string> = {
     test_mode_off: "Ative o modo de teste primeiro.", already_closed: "Este ciclo já foi encerrado.", not_a_test_cycle: "Este ciclo não é um fechamento de teste.",
-    kit_min_found: "O atleta precisa ter encontrado pelo menos 100 Bukys.", premium_required: "O atleta precisa ser Premium.",
+    kit_min_found: "O atleta precisa ter encontrado o mínimo de Bukys encontrados do Kit (Configurações → Kit 3buk).", premium_required: "O atleta precisa ser Premium.",
     no_open_edition: "Não há edição de Patrocínio 3buk aberta no momento.", premium_not_managed_or_extended: "Este Premium não foi ativado aqui ou foi prorrogado; use a gestão de pagamentos.",
     grant_too_recent: "Aguarde um minuto antes de uma nova ativação.", coupon_other_city: "O cupom físico não é da cidade do atleta.",
     coupon_unavailable: "O cupom está fora da vigência.", coupon_not_found: "O cupom ou parceiro não está ativo.",

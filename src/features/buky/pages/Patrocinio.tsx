@@ -42,6 +42,7 @@ export default function Patrocinio() {
     void consents.refetch();
     void premium.refetch();
   };
+  const kitMin = kit.data?.minimum ?? "…";
   const falta = kit.data ? Math.max(0, kit.data.minimum - kit.data.found_total) : 0;
 
   const participar = () => {
@@ -76,9 +77,9 @@ export default function Patrocinio() {
       <div className="mt-6 grid grid-cols-2 gap-3">
         <div className="flex min-h-[170px] flex-col rounded-[22px] border border-[var(--buky-neon)] p-4">
           <p className="buky-label text-[11px] text-[var(--buky-neon)]">{pt.patrocinio.gratis}</p>
-          <p className="mt-3 text-[15px] leading-snug">Kit mensal para quem tem 100 Bukys encontrados. Envie uma foto e sua história.</p>
+          <p className="mt-3 text-[15px] leading-snug">Kit mensal para quem tem {kitMin} Bukys encontrados. Envie uma foto e sua história.</p>
           <div className="mt-auto">
-            <p className="text-xs text-[var(--buky-faint)]">Com 100 Bukys</p>
+            <p className="text-xs text-[var(--buky-faint)]">Com {kitMin} Bukys</p>
             <p className="font-buky mt-1 text-[28px] text-[var(--buky-neon)]">{pt.patrocinio.kit}</p>
             <p className="mt-1 text-xs text-[var(--buky-muted)]">Kit de {kitMonth.month} · {faltamDias(kitMonth.daysLeft)}</p>
           </div>
@@ -112,7 +113,7 @@ export default function Patrocinio() {
           <p className="mt-2 text-[13px] leading-snug text-[var(--buky-muted)]">Faltam {falta} Bukys encontrados. Bukys recebidos de presente não contam.</p>
         </div>
       ) : !kit.data.invited ? (
-        <p className="mt-6 text-sm text-[var(--buky-muted)]">Você já atingiu 100 Bukys encontrados. Aguarde o convite para o Kit deste mês.</p>
+        <p className="mt-6 text-sm text-[var(--buky-muted)]">Você já atingiu {kitMin} Bukys encontrados. Aguarde o convite para o Kit deste mês.</p>
       ) : (
         <button type="button" className="buky-btn mt-6" onClick={participar}>
           {kit.data.participation_id ? "Continuar participação do Kit" : "Participar do Kit 3buk"} <ArrowUpRight size={18} />

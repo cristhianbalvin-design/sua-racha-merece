@@ -17,7 +17,7 @@
  *  - bicicleta: avisos con BikeDetector (velocidad + podómetro si lo hay); al 3.º se corta;
  *  - en vivo solo se cuenta "+1" si el punto no superó 2 Bukys en el entrenamiento y pasaron 3 min.
  */
-import { BikeDetector, CollectionEngine, evaluateFreeSession, type GpsReading } from "@/features/buky/engine";
+import { BikeDetector, CollectionEngine, evaluateFreeSession, routeMask, type GpsReading } from "@/features/buky/engine";
 import * as api from "../lib/api";
 import type { BukyRoute, CloseResult, CompactReading, StopReason } from "../lib/api";
 import { DEFAULT_TRAINING_RULES, type TrainingRules } from "./rules";
@@ -47,6 +47,8 @@ export interface TrainingState {
   /** Recorrido hecho, distancia y velocidad en vivo (informativos). */
   track: { lat: number; lon: number }[];
   distanceM: number;
+  /** Metros fuera de ruta (los que suman para el próximo Buky por distancia). */
+  markDistanceM?: number;
   speedKmh: number | null;
   startedAt: number | null;
   passes: LivePass[];
@@ -128,6 +130,9 @@ class TrainingController {
   private livePerPoint = new Map<string, number[]>();
   private finishing = false;
   private freeReadings: GpsReading[] = [];
+  private onRoute: (lat: number, lon: number) => boolean = () => false;
+  private routePasses: LivePass[] = [];
+  private freeAllowed = false;
 
   // ---------------------------------------------------------------- store
   subscribe = (fn: () => void) => {
@@ -151,9 +156,17 @@ class TrainingController {
   }
 
   // ---------------------------------------------------------------- ciclo de vida
-  async start(userId: string, route: BukyRoute | null, cityName: string, rules: TrainingRules = DEFAULT_TRAINING_RULES): Promise<void> {
+  async start(
+    userId: string,
+    route: BukyRoute | null,
+    cityName: string,
+    rules: TrainingRules = DEFAULT_TRAINING_RULES,
+    /** Rutas oficiales de la ciudad (cuentan en cualquier modo) y si hay treino livre fuera de ellas. */
+    extra: { officialRoutes?: BukyRoute[]; freeAllowed?: boolean } = {},
+  ): Promise<void> {
     if (this.state.status === "running" || this.state.status === "starting") return;
     if (route && route.points.length === 0) throw new Error("route_without_points");
+    const inPlay = [...(route ? [route] : []), ...(extra.officialRoutes ?? []).filter((r) => r.id !== route?.id)];
     this.userId = userId;
     const sessionId = crypto.randomUUID();
     this.set({ ...INITIAL, status: "starting", routeName: route?.name ?? "Treino livre", cityName });
@@ -177,8 +190,10 @@ class TrainingController {
       routeKind: route?.kind ?? null,
       mode: route ? "route" : "free",
       cityName,
-      points: route?.points ?? [],
+      points: inPlay.flatMap((r) => r.points),
       path: route?.path ?? null,
+      traces: inPlay.map((r) => r.path?.length ? r.path : r.points).map((t) => t.map((p) => ({ lat: p.lat, lon: p.lon }))),
+      freeAllowed: route ? Boolean(extra.freeAllowed) : true,
       startedAt: Date.now(),
       phase: "running",
       rules,
@@ -228,6 +243,8 @@ class TrainingController {
     this.livePerPoint = new Map();
     this.bike = new BikeDetector({ speedKmh: rules.bike_speed_kmh, windowS: rules.bike_window_s, windowNoStepsS: rules.bike_window_nosteps_s });
     this.bike.warnings = meta.bikeWarnings ?? 0;
+    this.onRoute = routeMask(meta.traces ?? []);
+    this.freeAllowed = meta.freeAllowed ?? meta.mode === "free";
     // Reconstruye el estado del motor y el recorrido con lo ya registrado
     for (const r of previous) {
       const res = this.engine.process(toReading(meta.sessionId, r), r[2]);
@@ -236,10 +253,9 @@ class TrainingController {
         if (this.countsLive(p.pointId, p.at, rules)) passes.push({ pointId: p.pointId, label: labels.get(p.pointId) ?? "", at: p.at });
       }
     }
-    if (meta.mode === "free") {
-      const free = evaluateFreeSession(this.freeReadings, engineRules(rules), { from: meta.startedAt - 60_000, to: meta.startedAt + rules.session_max_min * 60_000 }, rules.free_km_per_buky);
-      passes.splice(0, passes.length, ...free.marks.slice(0, Math.max(0, rules.daily_cap - rules.bukys_today)).map((m) => ({ pointId: "", label: `${m.kmMark} km`, at: m.at })));
-    }
+    this.routePasses = passes;
+    const free = this.freeEvaluation(meta.startedAt, rules);
+    const merged = this.mergePasses(free.marks, rules);
     this.seq = previous.length ? previous[previous.length - 1][0] + 1 : 0;
     this.buffer = [];
     const source = getGpsSource();
@@ -255,15 +271,15 @@ class TrainingController {
       points: meta.points,
       path: meta.path ?? null,
       startedAt: meta.startedAt,
-      passes,
-      visited: [...new Set(passes.map((p) => p.pointId))],
+      passes: merged,
+      visited: [...new Set(this.routePasses.map((p) => p.pointId))],
       readings: previous.length,
       background: source.background,
       rules,
       bikeWarnings: this.bike.warnings,
       steps: null,
       ...this.live.snapshot(),
-      ...(meta.mode === "free" ? { distanceM: evaluateFreeSession(this.freeReadings, engineRules(rules), { from: meta.startedAt - 60_000, to: meta.startedAt + rules.session_max_min * 60_000 }, rules.free_km_per_buky).stats.distanceM } : {}),
+      ...(meta.mode === "free" ? { distanceM: free.stats.distanceM, markDistanceM: free.markedM } : {}),
     });
 
     this.stopGps = await source.start(
@@ -292,9 +308,26 @@ class TrainingController {
     }, 5_000);
   }
 
+  private freeEvaluation(startedAt: number, rules: TrainingRules) {
+    return evaluateFreeSession(
+      this.freeReadings, engineRules(rules),
+      { from: startedAt - 60_000, to: startedAt + rules.session_max_min * 60_000 },
+      rules.free_km_per_buky,
+      (a, b) => this.onRoute((a.lat + b.lat) / 2, (a.lon + b.lon) / 2),
+    );
+  }
+
+  /** Bukys de puntos + Bukys por distancia fuera de ruta, por hora y con el tope diario. */
+  private mergePasses(marks: { kmMark: number; at: number }[], rules: TrainingRules): LivePass[] {
+    const byDistance = this.freeAllowed ? marks.map((m) => ({ pointId: "", label: `${m.kmMark} km`, at: m.at })) : [];
+    return [...this.routePasses, ...byDistance]
+      .sort((a, b) => a.at - b.at)
+      .slice(0, Math.max(0, rules.daily_cap - rules.bukys_today));
+  }
+
   /** Igual que el servidor: máx. N Bukys por punto y M minutos entre ellos (dentro de este entrenamiento). */
   private countsLive(pointId: string, at: number, rules: TrainingRules): boolean {
-    const collected = [...this.livePerPoint.values()].reduce((total, entries) => total + entries.length, 0);
+    const collected = this.state.passes.length;
     if ((rules.bukys_today ?? 0) + collected >= (rules.daily_cap ?? 21)) return false;
     const times = this.livePerPoint.get(pointId) ?? [];
     if (times.length >= rules.point_max_per_day) return false;
@@ -336,22 +369,18 @@ class TrainingController {
       error: null,
     };
     const rules = this.state.rules;
-    if (this.state.mode === "free") {
-      this.freeReadings.push(toReading(sessionId, compact));
-      const free = evaluateFreeSession(this.freeReadings, engineRules(rules), { from: (this.state.startedAt ?? 0) - 60_000, to: (this.state.startedAt ?? 0) + rules.session_max_min * 60_000 }, rules.free_km_per_buky);
-      const marks = free.marks.filter((m) => m.valid).slice(0, Math.max(0, rules.daily_cap - rules.bukys_today));
-      const newPasses = marks.map((m) => ({ pointId: "", label: `${m.kmMark} km`, at: m.at }));
-      newPasses.slice(this.state.passes.length).forEach((p) => this.onPass?.(p));
-      patch.distanceM = free.stats.distanceM;
-      patch.passes = newPasses;
-    }
+    this.freeReadings.push(toReading(sessionId, compact));
     const counted = res.passes.filter((p) => this.countsLive(p.pointId, p.at, rules));
     if (counted.length) {
-      const newPasses = counted.map((p) => ({ pointId: p.pointId, label: labels.get(p.pointId) ?? "", at: p.at }));
-      patch.passes = [...this.state.passes, ...newPasses];
-      patch.visited = [...new Set([...this.state.visited, ...newPasses.map((p) => p.pointId)])];
-      newPasses.forEach((p) => this.onPass?.(p));
+      this.routePasses = [...this.routePasses, ...counted.map((p) => ({ pointId: p.pointId, label: labels.get(p.pointId) ?? "", at: p.at }))];
+      patch.visited = [...new Set(this.routePasses.map((p) => p.pointId))];
     }
+    const free = this.freeEvaluation(this.state.startedAt ?? 0, rules);
+    if (this.state.mode === "free") { patch.distanceM = free.stats.distanceM; patch.markDistanceM = free.markedM; }
+    const merged = this.mergePasses(free.marks.filter((m) => m.valid), rules);
+    const known = new Set(this.state.passes.map((p) => `${p.pointId}:${p.label}:${p.at}`));
+    merged.filter((p) => !known.has(`${p.pointId}:${p.label}:${p.at}`)).forEach((p) => this.onPass?.(p));
+    patch.passes = merged;
     this.set(patch);
     if (warned) {
       const n = this.bike!.warnings;

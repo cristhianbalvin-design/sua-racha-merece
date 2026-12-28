@@ -13,11 +13,13 @@ const GROUPS: { title: string; keys: string[] }[] = [
   { title: "Velocidade e antifraude", keys: ["buky_speed_min_kmh", "buky_speed_max_kmh", "buky_vehicle_window_s", "buky_speed_window_s", "buky_max_accuracy_m", "buky_mock_max_ratio"] },
   { title: "Treino livre", keys: ["buky_free_km_per_buky"] },
   { title: "Rotas dos atletas", keys: ["buky_athlete_route_min_point_gap_m", "buky_athlete_route_min_length_m", "buky_athlete_route_min_points", "buky_athlete_route_max_points", "buky_athlete_route_max_active", "buky_athlete_route_daily_cap", "buky_athlete_route_max_city_km", "buky_point_radius_default_m"] },
+  { title: "Kit 3buk", keys: ["buky_kit_min_found"] },
   { title: "Sorteios e horário", keys: ["buky_raffle_draw_delay_min", "buky_timezone"] },
 ];
 
 const LABELS: Record<string, string> = {
   buky_free_km_per_buky: "Km por Buky (treino livre)",
+  buky_kit_min_found: "Mínimo de Bukys encontrados para participar do Kit 3buk",
   buky_speed_min_kmh: "Velocidade mínima para a passagem contar (km/h) — caminhar não conta",
   buky_speed_max_kmh: "Velocidade máxima para a passagem contar (km/h)",
   buky_vehicle_window_s: "Segundos seguidos acima da máxima que anulam o treino (veículo)",
