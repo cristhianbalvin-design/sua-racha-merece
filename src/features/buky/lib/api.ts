@@ -175,6 +175,9 @@ import { DEFAULT_TRAINING_RULES, type TrainingRules } from "../training/rules";
 export { DEFAULT_TRAINING_RULES, type TrainingRules };
 
 export interface MyStatus {
+  athlete_bukys_today?: number;
+  athlete_daily_cap?: number;
+  point_passes_today?: Record<string, { n: number; last_at: string }>;
   found_total: number;
   gift_total: number;
   sponsorship_min: number;

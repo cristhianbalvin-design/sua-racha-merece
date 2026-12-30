@@ -108,7 +108,8 @@ export default function Treino() {
           zoom={16}
           points={points}
           path={t.path}
-          showPath
+          showPath={t.mode === "route"}
+          traces={t.mode === "free" ? t.traces : t.traces.slice(0, 1)}
           trail={t.track}
           user={t.lastFix}
           follow
@@ -134,10 +135,11 @@ export default function Treino() {
       <div className="px-6">
         <div className="flex items-start justify-between">
           <div>
-            <p className="buky-label text-[var(--buky-muted)]">{pt.treino.bukysHoje}</p>
+            <p className="buky-label text-[var(--buky-muted)]">Bukys neste treino</p>
             <p className="font-buky-xcond mt-1 text-[clamp(72px,22vw,92px)] leading-none text-[var(--buky-neon)]" aria-live="polite">
-              {confirmedToday + live}
+              {live}
             </p>
+            <p className="text-sm text-[var(--buky-muted)]">Hoje: {confirmedToday + live}/{t.rules.daily_cap}</p>
             {confirmedToday + live >= t.rules.daily_cap && <p className="text-sm">Limite diário de Bukys atingido — o treino continua, mas não soma Bukys.</p>}
           </div>
           <div className="mt-2 flex flex-col items-center">
@@ -172,11 +174,11 @@ export default function Treino() {
             </p>
           </div>
         </div>
-        {t.mode === "free" && confirmedToday + live < t.rules.daily_cap && <div className="mt-3">
+        {t.freeAllowed && confirmedToday + live < t.rules.daily_cap && <div className="mt-3">
           <div className="h-2 w-full overflow-hidden rounded-full bg-[#1c1c1c]" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(((t.markDistanceM ?? t.distanceM) % (t.rules.free_km_per_buky * 1000)) / (t.rules.free_km_per_buky * 10))}>
             <div className="h-full rounded-full bg-[var(--buky-neon)]" style={{ width: `${((t.markDistanceM ?? t.distanceM) % (t.rules.free_km_per_buky * 1000)) / (t.rules.free_km_per_buky * 10)}%` }} />
           </div>
-          <p className="mt-1.5 text-sm text-[var(--buky-muted)]">Faltam {((t.rules.free_km_per_buky * 1000 - (t.markDistanceM ?? t.distanceM) % (t.rules.free_km_per_buky * 1000)) / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1, minimumFractionDigits: 1 })} km para o próximo Buky</p>
+          <p className="mt-1.5 text-sm text-[var(--buky-muted)]">Faltam {Math.ceil(t.rules.free_km_per_buky * 1000 - (t.markDistanceM ?? 0) % (t.rules.free_km_per_buky * 1000)).toLocaleString("pt-BR")} m para o próximo Buky</p>
         </div>}
         {zone === "slow" && <p className="mt-2 text-[13px] text-[#ffb020]">{pt.treino.acelere(min)}</p>}
         {(bikeWarn > 0 || t.bikeWarnings > 0) && (

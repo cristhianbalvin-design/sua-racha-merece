@@ -29,6 +29,7 @@ interface Props {
   showPath?: boolean;
   /** Trazo del recorrido (rutas dibujadas): se dibuja como línea. */
   path?: { lat: number; lon: number }[] | null;
+  traces?: { lat: number; lon: number }[][];
   /** Encuadra el mapa para que entren todos estos puntos. */
   fitTo?: { lat: number; lon: number }[];
   fitPadding?: FitBoundsOptions["padding"];
@@ -104,6 +105,7 @@ export default function BukyMap({
   onMapClick,
   showPath,
   path,
+  traces,
   trail,
   fitTo,
   fitPadding = 48,
@@ -126,8 +128,8 @@ export default function BukyMap({
   clickRef.current = onMapClick;
   const editRef = useRef({ editable, onPointTap, onPointDrag });
   editRef.current = { editable, onPointTap, onPointDrag };
-  const latest = useRef({ points, user, nearRadiusM, showPath, selected, path, vertices, showRadius, trail });
-  latest.current = { points, user, nearRadiusM, showPath, selected, path, vertices, showRadius, trail };
+  const latest = useRef({ points, user, nearRadiusM, showPath, selected, path, traces, vertices, showRadius, trail });
+  latest.current = { points, user, nearRadiusM, showPath, selected, path, traces, vertices, showRadius, trail };
   const fitRef = useRef({ fitTo, fitPadding, fitMaxZoom, fitKey });
   fitRef.current = { fitTo, fitPadding, fitMaxZoom, fitKey };
 
@@ -318,7 +320,7 @@ export default function BukyMap({
   const sync = () => {
     const m = map.current;
     if (!m || !ready.current) return;
-    const { points: pts, user: u, nearRadiusM: near, showPath: linePts, selected: sel, path: trace, vertices: vs, showRadius: radius, trail: done } = latest.current;
+    const { points: pts, user: u, nearRadiusM: near, showPath: linePts, selected: sel, path: trace, traces: lines, vertices: vs, showRadius: radius, trail: done } = latest.current;
     m.setFilter("vertex-selected", ["==", ["get", "i"], sel ?? -1]);
     m.setLayoutProperty("points-radius", "visibility", radius ? "visible" : "none");
     (m.getSource("points") as GeoJSONSource).setData(toFeatures(pts));
@@ -329,7 +331,7 @@ export default function BukyMap({
     }
     const line = trace && trace.length > 1 ? trace : vs && vs.length > 1 ? vs : linePts && pts.length > 1 ? pts : null;
     (m.getSource("path") as GeoJSONSource).setData(
-      line ? { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: line.map((p) => [p.lon, p.lat]) } } : EMPTY,
+      lines ? { type: "FeatureCollection", features: lines.filter((l) => l.length > 1).map((l) => ({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: l.map((p) => [p.lon, p.lat]) } })) } : line ? { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: line.map((p) => [p.lon, p.lat]) } } : EMPTY,
     );
     (m.getSource("trail") as GeoJSONSource).setData(
       done && done.length > 1
@@ -355,7 +357,7 @@ export default function BukyMap({
     }
   };
 
-  useEffect(sync, [points, user, nearRadiusM, showPath, selected, path, vertices, showRadius, trail]);
+  useEffect(sync, [points, user, nearRadiusM, showPath, selected, path, traces, vertices, showRadius, trail]);
   useEffect(fit, [fitTo?.length, fitTo?.[0]?.lat, fitKey, fitPadding, fitMaxZoom]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Centrar cuando cambia el centro pedido o al seguir al atleta
