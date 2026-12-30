@@ -441,7 +441,7 @@ export function evaluateFreeSession(
   skip?: (a: GpsReading, b: GpsReading) => boolean,
 ): FreeSessionEvaluation {
   const r = { ...DEFAULT_SESSION_RULES, ...rules };
-  const interval = Number.isFinite(kmPerBuky) && kmPerBuky >= 0.5 && kmPerBuky <= 10 ? kmPerBuky : 1.5;
+  const interval = Number.isFinite(kmPerBuky) && kmPerBuky >= 0.1 && kmPerBuky <= 10 ? kmPerBuky : 1.5;
   const base = evaluateSession([], readings, r, window);
   const inWindow = readings.filter((x) => x.fixTime >= (window.from ?? -Infinity) && x.fixTime <= (window.to ?? Infinity));
   const ordered = [...inWindow].sort((a, b) => a.seq - b.seq);

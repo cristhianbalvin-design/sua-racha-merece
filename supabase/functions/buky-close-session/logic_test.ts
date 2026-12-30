@@ -126,3 +126,10 @@ Deno.test("distância livre aceita 0,45 km e respeita os limites", () => {
     assertEquals(rulesFromSettings([{ key: "buky_free_km_per_buky", value }]).freeKmPerBuky, expected);
   }
 });
+
+Deno.test("buildFinalize gera marcas a cada 450 metros", () => {
+  const { readings } = parseCloseRequest({ session_id: SID, readings: compactTrack(10, 400) });
+  const rules = rulesFromSettings([{ key: "buky_free_km_per_buky", value: 0.45 }]);
+  const { params } = buildFinalize({ sessionId: SID, userId: "u", startedAt: T0, now: T0 + 400000, points: [], readings, rules, trackPath: null, mode: "free" });
+  assertEquals((params.p_passes as { km_mark: number }[]).map((p) => p.km_mark), [0.45, 0.9]);
+});

@@ -26,6 +26,11 @@ export interface TrainingMeta {
   /** Trazos en juego (para no contar distancia sobre una ruta) y si fuera de ruta suma por distancia. */
   traces?: { lat: number; lon: number }[][];
   freeAllowed?: boolean;
+  pointPassesToday?: import("../lib/api").MyStatus["point_passes_today"];
+  sessionsFull?: boolean;
+  athletePointIds?: string[];
+  athleteBukysToday?: number;
+  athleteDailyCap?: number;
   /** running: registrando; pending: terminado, falta enviarlo al servidor. */
   phase: "running" | "pending";
   endedAt?: number;

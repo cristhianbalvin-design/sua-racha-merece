@@ -15,9 +15,9 @@
  * Reglas del paso 24 (también las aplica el servidor):
  *  - el entrenamiento se cierra solo al cumplir rules.session_max_min (1 h);
  *  - bicicleta: avisos con BikeDetector (velocidad + podómetro si lo hay); al 3.º se corta;
- *  - en vivo solo se cuenta "+1" si el punto no superó 2 Bukys en el entrenamiento y pasaron 3 min.
+ *  - en vivo solo se cuenta "+1" con las mismas reglas del servidor (velocidad, límite por punto y día, 3 min, tope diario).
  */
-import { BikeDetector, CollectionEngine, evaluateFreeSession, routeMask, type GpsReading } from "@/features/buky/engine";
+import { BikeDetector, CollectionEngine, evaluateFreeSession, evaluateSession, routeMask, type GpsReading } from "@/features/buky/engine";
 import * as api from "../lib/api";
 import type { BukyRoute, CloseResult, CompactReading, StopReason } from "../lib/api";
 import { DEFAULT_TRAINING_RULES, type TrainingRules } from "./rules";
@@ -44,6 +44,8 @@ export interface TrainingState {
   cityName: string;
   points: api.RoutePoint[];
   path: { lat: number; lon: number }[] | null;
+  traces: { lat: number; lon: number }[][];
+  freeAllowed: boolean;
   /** Recorrido hecho, distancia y velocidad en vivo (informativos). */
   track: { lat: number; lon: number }[];
   distanceM: number;
@@ -82,6 +84,8 @@ const INITIAL: TrainingState = {
   cityName: "",
   points: [],
   path: null,
+  traces: [],
+  freeAllowed: false,
   track: [],
   distanceM: 0,
   speedKmh: null,
@@ -127,8 +131,14 @@ class TrainingController {
   private bike: BikeDetector | null = null;
   private steps: StepCounter | null = null;
   /** Bukys contados en vivo por punto (para no mostrar "+1" que el servidor no va a dar). */
-  private livePerPoint = new Map<string, number[]>();
+  private pointPassesToday: NonNullable<api.MyStatus["point_passes_today"]> = {};
+  private sessionsFull = false;
+  private athletePointIds = new Set<string>();
+  private athleteBukysToday = 0;
+  private athleteDailyCap = 10;
   private finishing = false;
+  /** Pasadas por puntos válidas según el motor, antes de aplicar los límites. */
+  private routeCandidates: LivePass[] = [];
   private freeReadings: GpsReading[] = [];
   private onRoute: (lat: number, lon: number) => boolean = () => false;
   private routePasses: LivePass[] = [];
@@ -162,7 +172,7 @@ class TrainingController {
     cityName: string,
     rules: TrainingRules = DEFAULT_TRAINING_RULES,
     /** Rutas oficiales de la ciudad (cuentan en cualquier modo) y si hay treino livre fuera de ellas. */
-    extra: { officialRoutes?: BukyRoute[]; freeAllowed?: boolean } = {},
+    extra: { officialRoutes?: BukyRoute[]; freeAllowed?: boolean; pointPassesToday?: api.MyStatus["point_passes_today"]; athleteBukysToday?: number; athleteDailyCap?: number; sessionsFull?: boolean } = {},
   ): Promise<void> {
     if (this.state.status === "running" || this.state.status === "starting") return;
     if (route && route.points.length === 0) throw new Error("route_without_points");
@@ -194,6 +204,11 @@ class TrainingController {
       path: route?.path ?? null,
       traces: inPlay.map((r) => r.path?.length ? r.path : r.points).map((t) => t.map((p) => ({ lat: p.lat, lon: p.lon }))),
       freeAllowed: route ? Boolean(extra.freeAllowed) : true,
+      pointPassesToday: extra.pointPassesToday,
+      sessionsFull: extra.sessionsFull,
+      athletePointIds: inPlay.filter((r) => r.kind === "athlete").flatMap((r) => r.points.map((p) => p.id)),
+      athleteBukysToday: extra.athleteBukysToday,
+      athleteDailyCap: extra.athleteDailyCap,
       startedAt: Date.now(),
       phase: "running",
       rules,
@@ -221,6 +236,8 @@ class TrainingController {
         cityName: meta.cityName,
         points: meta.points,
         path: meta.path ?? null,
+        traces: meta.traces ?? [],
+        freeAllowed: meta.freeAllowed ?? meta.mode === "free",
         startedAt: meta.startedAt,
         rules: { ...DEFAULT_TRAINING_RULES, ...meta.rules },
         bikeWarnings: meta.bikeWarnings ?? 0,
@@ -236,11 +253,13 @@ class TrainingController {
   private async beginTracking(meta: storage.TrainingMeta, previous: CompactReading[]) {
     const rules = { ...DEFAULT_TRAINING_RULES, ...meta.rules };
     this.engine = new CollectionEngine(meta.points);
-    const labels = new Map(meta.points.map((p) => [p.id, p.label]));
-    const passes: LivePass[] = [];
     this.live = new LiveStats();
     this.freeReadings = previous.map((r) => toReading(meta.sessionId, r));
-    this.livePerPoint = new Map();
+    this.pointPassesToday = meta.pointPassesToday ?? {};
+    this.sessionsFull = meta.sessionsFull ?? false;
+    this.athletePointIds = new Set(meta.athletePointIds ?? []);
+    this.athleteBukysToday = meta.athleteBukysToday ?? 0;
+    this.athleteDailyCap = meta.athleteDailyCap ?? 10;
     this.bike = new BikeDetector({ speedKmh: rules.bike_speed_kmh, windowS: rules.bike_window_s, windowNoStepsS: rules.bike_window_nosteps_s });
     this.bike.warnings = meta.bikeWarnings ?? 0;
     this.onRoute = routeMask(meta.traces ?? []);
@@ -249,11 +268,8 @@ class TrainingController {
     for (const r of previous) {
       const res = this.engine.process(toReading(meta.sessionId, r), r[2]);
       if (res.accepted) this.live.add(r[3], r[4], r[1]);
-      for (const p of res.passes) {
-        if (this.countsLive(p.pointId, p.at, rules)) passes.push({ pointId: p.pointId, label: labels.get(p.pointId) ?? "", at: p.at });
-      }
     }
-    this.routePasses = passes;
+    this.evaluateRoutePasses(meta.points, rules);
     const free = this.freeEvaluation(meta.startedAt, rules);
     const merged = this.mergePasses(free.marks, rules);
     this.seq = previous.length ? previous[previous.length - 1][0] + 1 : 0;
@@ -270,6 +286,8 @@ class TrainingController {
       cityName: meta.cityName,
       points: meta.points,
       path: meta.path ?? null,
+      traces: meta.traces ?? [],
+      freeAllowed: this.freeAllowed,
       startedAt: meta.startedAt,
       passes: merged,
       visited: [...new Set(this.routePasses.map((p) => p.pointId))],
@@ -279,11 +297,12 @@ class TrainingController {
       bikeWarnings: this.bike.warnings,
       steps: null,
       ...this.live.snapshot(),
-      ...(meta.mode === "free" ? { distanceM: free.stats.distanceM, markDistanceM: free.markedM } : {}),
+      ...(this.freeAllowed ? { markDistanceM: free.markedM } : {}),
+      ...(meta.mode === "free" ? { distanceM: free.stats.distanceM } : {}),
     });
 
     this.stopGps = await source.start(
-      (fix) => this.handleFix(fix, labels),
+      (fix) => this.handleFix(fix),
       (err) => this.set({ error: err, weakGps: true }),
     );
     if (!source.background) this.releaseScreen = await keepScreenOn();
@@ -318,26 +337,28 @@ class TrainingController {
   }
 
   /** Bukys de puntos + Bukys por distancia fuera de ruta, por hora y con el tope diario. */
-  private mergePasses(marks: { kmMark: number; at: number }[], rules: TrainingRules): LivePass[] {
-    const byDistance = this.freeAllowed ? marks.map((m) => ({ pointId: "", label: `${m.kmMark} km`, at: m.at })) : [];
-    return [...this.routePasses, ...byDistance]
-      .sort((a, b) => a.at - b.at)
-      .slice(0, Math.max(0, rules.daily_cap - rules.bukys_today));
+  private mergePasses(marks: { kmMark: number; at: number; valid: boolean }[], rules: TrainingRules): LivePass[] {
+    if (this.sessionsFull) { this.routePasses = []; return []; }
+    const candidates = [
+      ...this.routeCandidates,
+      ...(this.freeAllowed ? marks.filter((m) => m.valid).map((m) => ({ pointId: "", label: `${m.kmMark} km`, at: m.at })) : []),
+    ].sort((a, b) => a.at - b.at);
+    const accepted = countEligiblePasses(candidates, rules, this.pointPassesToday, this.sessionsFull, this.athletePointIds, this.athleteBukysToday, this.athleteDailyCap);
+    this.routePasses = accepted.filter((p) => p.pointId);
+    return accepted;
   }
 
-  /** Igual que el servidor: máx. N Bukys por punto y M minutos entre ellos (dentro de este entrenamiento). */
-  private countsLive(pointId: string, at: number, rules: TrainingRules): boolean {
-    const collected = this.state.passes.length;
-    if ((rules.bukys_today ?? 0) + collected >= (rules.daily_cap ?? 21)) return false;
-    const times = this.livePerPoint.get(pointId) ?? [];
-    if (times.length >= rules.point_max_per_day) return false;
-    const last = times[times.length - 1];
-    if (last !== undefined && at - last < rules.point_min_gap_min * 60_000) return false;
-    this.livePerPoint.set(pointId, [...times, at]);
-    return true;
+  /** Recalcula todo el recorrido (caro): solo cuando el motor detecta una pasada o al reanudar. */
+  private evaluateRoutePasses(points: api.RoutePoint[], rules: TrainingRules) {
+    // Sin ventana de tiempo: el reloj del GPS puede no coincidir con el del teléfono.
+    const evaluation = evaluateSession(points, this.freeReadings, engineRules(rules));
+    const labels = new Map(points.map((p) => [p.id, p.label]));
+    this.routeCandidates = evaluation.status !== "valid" ? [] : evaluation.passes
+      .filter((p) => p.valid)
+      .map((p) => ({ pointId: p.pointId, label: labels.get(p.pointId) ?? "", at: p.at }));
   }
 
-  private handleFix(fix: RawFix, labels: Map<string, string>) {
+  private handleFix(fix: RawFix) {
     const sessionId = this.state.sessionId;
     if (!sessionId || !this.engine || this.state.status !== "running") return;
     const compact: CompactReading = [
@@ -370,14 +391,12 @@ class TrainingController {
     };
     const rules = this.state.rules;
     this.freeReadings.push(toReading(sessionId, compact));
-    const counted = res.passes.filter((p) => this.countsLive(p.pointId, p.at, rules));
-    if (counted.length) {
-      this.routePasses = [...this.routePasses, ...counted.map((p) => ({ pointId: p.pointId, label: labels.get(p.pointId) ?? "", at: p.at }))];
-      patch.visited = [...new Set(this.routePasses.map((p) => p.pointId))];
-    }
     const free = this.freeEvaluation(this.state.startedAt ?? 0, rules);
-    if (this.state.mode === "free") { patch.distanceM = free.stats.distanceM; patch.markDistanceM = free.markedM; }
-    const merged = this.mergePasses(free.marks.filter((m) => m.valid), rules);
+    if (this.freeAllowed) patch.markDistanceM = free.markedM;
+    if (this.state.mode === "free") patch.distanceM = free.stats.distanceM;
+    if (res.passes.length) this.evaluateRoutePasses(this.state.points, rules);
+    const merged = this.mergePasses(free.marks, rules);
+    patch.visited = [...new Set(this.routePasses.map((p) => p.pointId))];
     const known = new Set(this.state.passes.map((p) => `${p.pointId}:${p.label}:${p.at}`));
     merged.filter((p) => !known.has(`${p.pointId}:${p.label}:${p.at}`)).forEach((p) => this.onPass?.(p));
     patch.passes = merged;
@@ -469,6 +488,25 @@ class TrainingController {
   reset() {
     if (this.state.status === "done" || this.state.status === "error") this.set(INITIAL);
   }
+}
+
+/** Apply the same point, session and total limits to chronologically ordered candidates. */
+export function countEligiblePasses(candidates: LivePass[], rules: TrainingRules, history: NonNullable<api.MyStatus["point_passes_today"]> = {}, sessionsFull = false, athletePointIds = new Set<string>(), athleteToday = 0, athleteCap = 10): LivePass[] {
+  if (sessionsFull) return [];
+  const perPoint = new Map(Object.entries(history).map(([id, p]) => [id, { n: p.n, last: Date.parse(p.last_at) }]));
+  const accepted: LivePass[] = [];
+  for (const p of candidates) {
+    if (accepted.length + rules.bukys_today >= rules.daily_cap) break;
+    if (athletePointIds.has(p.pointId) && athleteToday >= athleteCap) continue;
+    if (p.pointId) {
+      const prior = perPoint.get(p.pointId) ?? { n: 0, last: -Infinity };
+      if (prior.n >= rules.point_max_per_day || p.at < prior.last + rules.point_min_gap_min * 60_000) continue;
+      perPoint.set(p.pointId, { n: prior.n + 1, last: p.at });
+    }
+    accepted.push(p);
+    if (athletePointIds.has(p.pointId)) athleteToday++;
+  }
+  return accepted;
 }
 
 function engineRules(r: TrainingRules) {
